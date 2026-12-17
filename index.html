@@ -104,7 +104,7 @@
           <span class="badge bg-cyan-100 text-cyan-700">NHP: Night Hol. Pres.</span>
           <span class="badge bg-sky-100 text-sky-700">L: Leave</span>
           <span class="badge bg-slate-200 text-slate-700">H: Holiday</span>
-          <span class="badge bg-rose-100 text-rose-700">Blank: 4 WO, baaki Absent</span>
+          <span class="badge bg-rose-100 text-rose-700">Blank: WO (up to 4), rest Absent</span>
         </div>
         <span class="text-slate-500 font-medium">Total Present = P + N + HD + HN + HP + NHP</span>
       </div>
@@ -186,7 +186,7 @@
             <div class="flex items-center justify-between mb-3">
               <div>
                 <h2 class="text-base font-bold text-slate-800">Daily Attendance Trend (26–25)</h2>
-                <p class="text-xs text-slate-500">Date-wise Total Present vs Absent across selected filter</p>
+                <p class="text-xs text-slate-500">Date-wise Present vs Blank cells across selected filter</p>
               </div>
               <span class="text-xs font-medium bg-slate-100 text-slate-600 px-2.5 py-1 rounded-lg">Trend</span>
             </div>
@@ -234,7 +234,7 @@
           <div class="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 class="text-base font-bold text-slate-800">Employee-wise Attendance</h2>
-              <p class="text-xs text-slate-500">Individual shift count, weekoff (max 4 blanks) & absent calculation</p>
+              <p class="text-xs text-slate-500">Individual shift count, blank-based WO (up to 4) & remaining Absent calculation</p>
             </div>
           </div>
           <div class="overflow-x-auto">
@@ -281,6 +281,13 @@
     let selectedMonthKey = null;
     let deptRoleChartInstance = null;
     let dailyTrendChartInstance = null;
+
+    function splitBlanksToWoAndAbsent(blankCount) {
+      const b = Math.max(0, Number(blankCount) || 0);
+      const weekOff = Math.min(b, 4);
+      const absent = Math.max(0, b - 4);
+      return { weekOff, absent };
+    }
 
     function toggleSidebar(show) {
       const sb = document.getElementById("sidebar");
@@ -404,7 +411,6 @@
       let deptCol = header.findIndex(h => /dept|department|process|zone|bu/i.test(String(h || "")));
       let desigCol = header.findIndex(h => /desig|designation|role|post|profile|title/i.test(String(h || "")));
 
-      // Fallback if sheet has standard columns like Name, Dept, Designation before dates
       const firstDateCol = header.findIndex((_, idx) => idx !== nameCol && parseHeaderDate(header[idx]));
       if (deptCol === -1 && firstDateCol > nameCol + 1) deptCol = nameCol + 1;
       if (desigCol === -1 && firstDateCol > (deptCol > -1 ? deptCol + 1 : nameCol + 1)) {
@@ -471,8 +477,9 @@
           }
 
           stats.totalPresent = stats.P + stats.N + stats.HD + stats.HN + stats.HP + stats.NHP;
-          stats.weekOff = Math.min(stats.blanks, 4);
-          stats.absent = Math.max(0, stats.blanks - 4);
+          const { weekOff, absent } = splitBlanksToWoAndAbsent(stats.blanks);
+          stats.weekOff = weekOff;
+          stats.absent = absent;
 
           employees.push(stats);
         }
@@ -581,7 +588,7 @@
         return true;
       });
 
-      // Compute employee metrics either for single date or full month
+      // Option B: If monthly blanks <= 4, blank day is WO (1); if > 4, split according to monthly WO/Absent ratio
       const empRows = filteredEmps.map(e => {
         if (!isDateSpecific) {
           return { ...e };
@@ -597,24 +604,36 @@
         const H = code === "H" ? 1 : 0;
         const isBlank = !code;
         const totalPresent = P + N + HD + HN + HP + NHP;
-        // On a specific date: blank is shown as Absent/WO indicator (1 blank = 1 absent if not present/L/H)
-        const absent = isBlank ? 1 : 0;
+
+        let weekOff = 0;
+        let absent = 0;
+        if (isBlank) {
+          if (e.blanks <= 4) {
+            weekOff = 1;
+            absent = 0;
+          } else {
+            const woRatio = e.weekOff / e.blanks;
+            weekOff = Number(woRatio.toFixed(2));
+            absent = Number((1 - woRatio).toFixed(2));
+          }
+        }
+
         return {
           ...e,
           P, N, HD, HN, HP, NHP, L, H,
           totalPresent,
-          weekOff: 0,
-          absent,
-          rawCode: code || "BLANK"
+          weekOff,
+          absent
         };
       });
 
-      // Top KPIs
-      const totPresent = empRows.reduce((a, b) => a + b.totalPresent, 0);
-      const totAbsent = empRows.reduce((a, b) => a + b.absent, 0);
-      const totWO = empRows.reduce((a, b) => a + b.weekOff, 0);
-      const totLeave = empRows.reduce((a, b) => a + b.L, 0);
-      const totHoliday = empRows.reduce((a, b) => a + b.H, 0);
+      const formatNum = (val) => Number.isInteger(val) ? val : Number(val.toFixed(2));
+
+      const totPresent = formatNum(empRows.reduce((a, b) => a + b.totalPresent, 0));
+      const totAbsent = formatNum(empRows.reduce((a, b) => a + b.absent, 0));
+      const totWO = formatNum(empRows.reduce((a, b) => a + b.weekOff, 0));
+      const totLeave = formatNum(empRows.reduce((a, b) => a + b.L, 0));
+      const totHoliday = formatNum(empRows.reduce((a, b) => a + b.H, 0));
 
       document.getElementById("kpiStaff").textContent = empRows.length;
       document.getElementById("kpiPresent").textContent = totPresent;
@@ -623,7 +642,6 @@
       document.getElementById("kpiLeave").textContent = totLeave;
       document.getElementById("kpiHoliday").textContent = totHoliday;
 
-      // Group by Department + Designation
       const groupMap = new Map();
       for (const r of empRows) {
         const gKey = `${r.dept}|||${r.desig}`;
@@ -655,55 +673,62 @@
 
       document.getElementById("groupTableBody").innerHTML = groups.length === 0
         ? `<tr><td colspan="14" class="text-center py-6 text-slate-400">No matching records.</td></tr>`
-        : groups.map((g, i) => `
-          <tr class="${i % 2 === 0 ? 'bg-white' : 'bg-slate-50/70'} hover:bg-blue-50/50 border-b border-slate-100">
-            <td class="px-4 py-3 font-semibold text-slate-800 whitespace-nowrap">${escapeHtml(g.dept)}</td>
-            <td class="px-4 py-3 font-medium text-blue-700 whitespace-nowrap">${escapeHtml(g.desig)}</td>
-            <td class="px-3 py-3 text-center font-semibold text-slate-700">${g.staff}</td>
-            <td class="px-3 py-3 text-center"><span class="badge bg-emerald-600 text-white">${g.totalPresent}</span></td>
-            <td class="px-2 py-3 text-center text-emerald-700 font-medium">${g.P}</td>
-            <td class="px-2 py-3 text-center text-indigo-700 font-medium">${g.N}</td>
-            <td class="px-2 py-3 text-center text-amber-700 font-medium">${g.HD}</td>
-            <td class="px-2 py-3 text-center text-purple-700 font-medium">${g.HN}</td>
-            <td class="px-2 py-3 text-center text-teal-700 font-medium">${g.HP}</td>
-            <td class="px-2 py-3 text-center text-cyan-700 font-medium">${g.NHP}</td>
-            <td class="px-2 py-3 text-center text-sky-700 font-medium">${g.L}</td>
-            <td class="px-2 py-3 text-center text-slate-600 font-medium">${g.H}</td>
-            <td class="px-2 py-3 text-center"><span class="badge bg-slate-200 text-slate-700">${g.weekOff}</span></td>
-            <td class="px-3 py-3 text-center"><span class="badge ${g.absent > 0 ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-400'}">${g.absent}</span></td>
-          </tr>
-        `).join("");
+        : groups.map((g, i) => {
+          const gWo = formatNum(g.weekOff);
+          const gAbs = formatNum(g.absent);
+          return `
+            <tr class="${i % 2 === 0 ? 'bg-white' : 'bg-slate-50/70'} hover:bg-blue-50/50 border-b border-slate-100">
+              <td class="px-4 py-3 font-semibold text-slate-800 whitespace-nowrap">${escapeHtml(g.dept)}</td>
+              <td class="px-4 py-3 font-medium text-blue-700 whitespace-nowrap">${escapeHtml(g.desig)}</td>
+              <td class="px-3 py-3 text-center font-semibold text-slate-700">${g.staff}</td>
+              <td class="px-3 py-3 text-center"><span class="badge bg-emerald-600 text-white">${formatNum(g.totalPresent)}</span></td>
+              <td class="px-2 py-3 text-center text-emerald-700 font-medium">${g.P}</td>
+              <td class="px-2 py-3 text-center text-indigo-700 font-medium">${g.N}</td>
+              <td class="px-2 py-3 text-center text-amber-700 font-medium">${g.HD}</td>
+              <td class="px-2 py-3 text-center text-purple-700 font-medium">${g.HN}</td>
+              <td class="px-2 py-3 text-center text-teal-700 font-medium">${g.HP}</td>
+              <td class="px-2 py-3 text-center text-cyan-700 font-medium">${g.NHP}</td>
+              <td class="px-2 py-3 text-center text-sky-700 font-medium">${g.L}</td>
+              <td class="px-2 py-3 text-center text-slate-600 font-medium">${g.H}</td>
+              <td class="px-2 py-3 text-center"><span class="badge bg-slate-200 text-slate-700">${gWo}</span></td>
+              <td class="px-3 py-3 text-center"><span class="badge ${gAbs > 0 ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-400'}">${gAbs}</span></td>
+            </tr>
+          `;
+        }).join("");
 
       document.getElementById("empTableBody").innerHTML = empRows.length === 0
         ? `<tr><td colspan="14" class="text-center py-6 text-slate-400">No employees found.</td></tr>`
-        : empRows.map((e, i) => `
-          <tr class="${i % 2 === 0 ? 'bg-white' : 'bg-slate-50/70'} hover:bg-blue-50/50 border-b border-slate-100">
-            <td class="px-4 py-3 font-semibold text-slate-800 whitespace-nowrap">${escapeHtml(e.name)}</td>
-            <td class="px-3 py-3 text-slate-600 whitespace-nowrap">${escapeHtml(e.dept)}</td>
-            <td class="px-3 py-3 text-slate-600 whitespace-nowrap">${escapeHtml(e.desig)}</td>
-            <td class="px-3 py-3 text-center"><span class="badge bg-emerald-600 text-white">${e.totalPresent}</span></td>
-            <td class="px-2 py-3 text-center text-emerald-700 font-medium">${e.P}</td>
-            <td class="px-2 py-3 text-center text-indigo-700 font-medium">${e.N}</td>
-            <td class="px-2 py-3 text-center text-amber-700 font-medium">${e.HD}</td>
-            <td class="px-2 py-3 text-center text-purple-700 font-medium">${e.HN}</td>
-            <td class="px-2 py-3 text-center text-teal-700 font-medium">${e.HP}</td>
-            <td class="px-2 py-3 text-center text-cyan-700 font-medium">${e.NHP}</td>
-            <td class="px-2 py-3 text-center text-sky-700 font-medium">${e.L}</td>
-            <td class="px-2 py-3 text-center text-slate-600 font-medium">${e.H}</td>
-            <td class="px-2 py-3 text-center"><span class="badge bg-slate-200 text-slate-700">${e.weekOff}</span></td>
-            <td class="px-3 py-3 text-center"><span class="badge ${e.absent > 0 ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-400'}">${e.absent}</span></td>
-          </tr>
-        `).join("");
+        : empRows.map((e, i) => {
+          const eWo = formatNum(e.weekOff);
+          const eAbs = formatNum(e.absent);
+          return `
+            <tr class="${i % 2 === 0 ? 'bg-white' : 'bg-slate-50/70'} hover:bg-blue-50/50 border-b border-slate-100">
+              <td class="px-4 py-3 font-semibold text-slate-800 whitespace-nowrap">${escapeHtml(e.name)}</td>
+              <td class="px-3 py-3 text-slate-600 whitespace-nowrap">${escapeHtml(e.dept)}</td>
+              <td class="px-3 py-3 text-slate-600 whitespace-nowrap">${escapeHtml(e.desig)}</td>
+              <td class="px-3 py-3 text-center"><span class="badge bg-emerald-600 text-white">${formatNum(e.totalPresent)}</span></td>
+              <td class="px-2 py-3 text-center text-emerald-700 font-medium">${e.P}</td>
+              <td class="px-2 py-3 text-center text-indigo-700 font-medium">${e.N}</td>
+              <td class="px-2 py-3 text-center text-amber-700 font-medium">${e.HD}</td>
+              <td class="px-2 py-3 text-center text-purple-700 font-medium">${e.HN}</td>
+              <td class="px-2 py-3 text-center text-teal-700 font-medium">${e.HP}</td>
+              <td class="px-2 py-3 text-center text-cyan-700 font-medium">${e.NHP}</td>
+              <td class="px-2 py-3 text-center text-sky-700 font-medium">${e.L}</td>
+              <td class="px-2 py-3 text-center text-slate-600 font-medium">${e.H}</td>
+              <td class="px-2 py-3 text-center"><span class="badge bg-slate-200 text-slate-700">${eWo}</span></td>
+              <td class="px-3 py-3 text-center"><span class="badge ${eAbs > 0 ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-400'}">${eAbs}</span></td>
+            </tr>
+          `;
+        }).join("");
 
       renderCharts(month, filteredEmps, groups, isDateSpecific, dateVal);
     }
 
     function renderCharts(month, filteredEmps, groups, isDateSpecific, dateVal) {
-      // 1. Department + Designation Chart
       const labels = groups.map(g => `${g.dept} • ${g.desig}`);
-      const presentData = groups.map(g => g.totalPresent);
-      const absentData = groups.map(g => g.absent);
-      const woData = groups.map(g => g.weekOff);
+      const presentData = groups.map(g => formatNumVal(g.totalPresent));
+      const absentData = groups.map(g => formatNumVal(g.absent));
+      const woData = groups.map(g => formatNumVal(g.weekOff));
 
       document.getElementById("chart1Subtitle").textContent = isDateSpecific
         ? `Breakdown on ${dateVal}`
@@ -729,7 +754,6 @@
         }
       });
 
-      // 2. Daily Trend Chart across month's dates
       const dateLabels = month.dateCols.map(dc => dc.dateLabel);
       const dailyPresent = dateLabels.map(dLbl => {
         let p = 0;
@@ -739,13 +763,13 @@
         }
         return p;
       });
-      const dailyNonPresent = dateLabels.map(dLbl => {
-        let np = 0;
+      const dailyBlanks = dateLabels.map(dLbl => {
+        let b = 0;
         for (const emp of filteredEmps) {
           const code = emp.dailyMap[dLbl] || "";
-          if (!PRESENT_CODES.has(code) && code !== "L" && code !== "H") np++;
+          if (!code) b++;
         }
-        return np;
+        return b;
       });
 
       if (dailyTrendChartInstance) dailyTrendChartInstance.destroy();
@@ -764,8 +788,8 @@
               tension: 0.35
             },
             {
-              label: "Blank / Absent-WO",
-              data: dailyNonPresent,
+              label: "Blank Cells",
+              data: dailyBlanks,
               borderColor: "#f43f5e",
               backgroundColor: "rgba(244, 63, 94, 0.08)",
               fill: true,
@@ -780,6 +804,10 @@
           scales: { x: { grid: { display: false } }, y: { beginAtZero: true } }
         }
       });
+    }
+
+    function formatNumVal(val) {
+      return Number.isInteger(val) ? val : Number(val.toFixed(2));
     }
 
     function escapeHtml(str) {
