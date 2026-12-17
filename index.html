@@ -22,10 +22,9 @@
   <!-- Mobile Sidebar Backdrop -->
   <div id="sidebarBackdrop" onclick="toggleSidebar(false)" class="fixed inset-0 bg-slate-900/60 z-30 hidden lg:hidden"></div>
 
-  <!-- Left Sidebar (Dark Enterprise Style) -->
+  <!-- Left Sidebar -->
   <aside id="sidebar" class="fixed lg:static inset-y-0 left-0 z-40 w-72 bg-[#070d1b] text-slate-200 flex flex-col justify-between transition-transform duration-200 -translate-x-full lg:translate-x-0 shrink-0">
     <div class="p-4 space-y-6 overflow-y-auto">
-      <!-- Brand Header -->
       <div class="flex items-center justify-between pb-4 border-b border-slate-800">
         <div class="flex items-center gap-3">
           <div class="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center text-white text-lg shadow-lg shadow-blue-600/30">
@@ -41,7 +40,6 @@
         </button>
       </div>
 
-      <!-- Months Navigation List -->
       <div>
         <div class="px-2 mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400 flex items-center justify-between">
           <span>Months (26–25)</span>
@@ -53,7 +51,6 @@
       </div>
     </div>
 
-    <!-- Sidebar Footer Status -->
     <div class="p-4 border-t border-slate-800 bg-[#050914]">
       <div class="flex items-center gap-2 text-xs font-medium text-emerald-400">
         <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
@@ -90,7 +87,7 @@
     </header>
 
     <!-- Body Container -->
-    <main class="p-4 lg:p-6 space-y-6 max-w-[1600px] w-full mx-auto">
+    <main class="p-4 lg:p-6 space-y-6 max-w-[1700px] w-full mx-auto">
 
       <!-- Codes Legend -->
       <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -104,16 +101,16 @@
           <span class="badge bg-cyan-100 text-cyan-700">NHP: Night Hol. Pres.</span>
           <span class="badge bg-sky-100 text-sky-700">L: Leave</span>
           <span class="badge bg-slate-200 text-slate-700">H: Holiday</span>
-          <span class="badge bg-rose-100 text-rose-700">Blank: WO (up to 4), rest Absent</span>
+          <span class="badge bg-rose-100 text-rose-700">Blank (up to Today): WO (max 4), rest Absent</span>
         </div>
         <span class="text-slate-500 font-medium">Total Present = P + N + HD + HN + HP + NHP</span>
       </div>
 
-      <!-- Filters Bar -->
-      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+      <!-- Global Filters Bar -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
         <div class="relative lg:col-span-2">
           <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
-          <input id="searchInput" type="text" oninput="renderDashboard()" placeholder="Search employee ID / name..." class="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white" />
+          <input id="searchInput" type="text" oninput="renderDashboard()" placeholder="Search ID, Name, Father Name..." class="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white" />
         </div>
 
         <select id="deptFilter" onchange="renderDashboard()" class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
@@ -122,6 +119,10 @@
 
         <select id="desigFilter" onchange="renderDashboard()" class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
           <option value="ALL">All Designations</option>
+        </select>
+
+        <select id="statusFilter" onchange="renderDashboard()" class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
+          <option value="ALL">All Status</option>
         </select>
 
         <select id="dateFilter" onchange="renderDashboard()" class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
@@ -136,7 +137,7 @@
         <p class="text-slate-600 font-medium">Google Sheet se live attendance data load ho raha hai...</p>
       </div>
 
-      <!-- Dashboard Content (Hidden until loaded) -->
+      <!-- Dashboard Content -->
       <div id="dashboardContent" class="hidden space-y-6">
 
         <!-- Top Summary KPIs -->
@@ -186,7 +187,7 @@
             <div class="flex items-center justify-between mb-3">
               <div>
                 <h2 class="text-base font-bold text-slate-800">Daily Attendance Trend (26–25)</h2>
-                <p class="text-xs text-slate-500">Date-wise Present vs Blank cells across selected filter</p>
+                <p class="text-xs text-slate-500">Date-wise Present vs Past Blank cells across selected filter</p>
               </div>
               <span class="text-xs font-medium bg-slate-100 text-slate-600 px-2.5 py-1 rounded-lg">Trend</span>
             </div>
@@ -196,12 +197,12 @@
           </div>
         </div>
 
-        <!-- Department & Designation Summary Table (Date-wise or Month-wise) -->
+        <!-- Department & Designation Summary (Grouped by Department) -->
         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
           <div class="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 id="groupTableTitle" class="text-base font-bold text-slate-800">Department & Designation Summary</h2>
-              <p id="groupTableSub" class="text-xs text-slate-500">Month-wise breakdown by Department & Designation (e.g., B2C Pickers)</p>
+              <p id="groupTableSub" class="text-xs text-slate-500">All designations grouped together under each Department</p>
             </div>
           </div>
           <div class="overflow-x-auto">
@@ -229,34 +230,34 @@
           </div>
         </div>
 
-        <!-- Employee-wise Detailed Table -->
+        <!-- Employee-wise Attendance Table (With Sheet Columns & Heading Filters) -->
         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-          <div class="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+          <div class="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 class="text-base font-bold text-slate-800">Employee-wise Attendance</h2>
-              <p class="text-xs text-slate-500">Individual shift count, blank-based WO (up to 4) & remaining Absent calculation</p>
+              <p class="text-xs text-slate-500">Sheet details with attendance counts • Filter by any column heading</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <select id="empVendorFilter" onchange="renderDashboard()" class="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium text-slate-700">
+                <option value="ALL">Vendor: All</option>
+              </select>
+              <select id="empStatusFilter" onchange="renderDashboard()" class="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium text-slate-700">
+                <option value="ALL">Status: All</option>
+              </select>
+              <select id="empDeptFilter" onchange="renderDashboard()" class="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium text-slate-700">
+                <option value="ALL">Dept: All</option>
+              </select>
+              <select id="empDesigFilter" onchange="renderDashboard()" class="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium text-slate-700">
+                <option value="ALL">Designation: All</option>
+              </select>
+              <button onclick="resetEmpTableFilters()" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg text-xs font-medium cursor-pointer">
+                Reset
+              </button>
             </div>
           </div>
           <div class="overflow-x-auto">
             <table class="w-full text-sm text-left">
-              <thead class="bg-slate-900 text-white text-xs uppercase tracking-wider">
-                <tr>
-                  <th class="px-4 py-3">Employee</th>
-                  <th class="px-3 py-3">Department</th>
-                  <th class="px-3 py-3">Designation</th>
-                  <th class="px-3 py-3 text-center">Total Present</th>
-                  <th class="px-2 py-3 text-center">P</th>
-                  <th class="px-2 py-3 text-center">N</th>
-                  <th class="px-2 py-3 text-center">HD</th>
-                  <th class="px-2 py-3 text-center">HN</th>
-                  <th class="px-2 py-3 text-center">HP</th>
-                  <th class="px-2 py-3 text-center">NHP</th>
-                  <th class="px-2 py-3 text-center">L</th>
-                  <th class="px-2 py-3 text-center">H</th>
-                  <th class="px-2 py-3 text-center">WO</th>
-                  <th class="px-3 py-3 text-center">Absent</th>
-                </tr>
-              </thead>
+              <thead id="empTableHead" class="bg-slate-900 text-white text-xs uppercase tracking-wider"></thead>
               <tbody id="empTableBody"></tbody>
             </table>
           </div>
@@ -281,6 +282,18 @@
     let selectedMonthKey = null;
     let deptRoleChartInstance = null;
     let dailyTrendChartInstance = null;
+
+    // Today end-of-day timestamp (local)
+    function getTodayEndTime() {
+      const now = new Date();
+      return new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999).getTime();
+    }
+
+    function isPastOrToday(dateObj) {
+      if (!dateObj) return true;
+      // If header date had no explicit year, infer year from cycle
+      return dateObj.getTime() <= getTodayEndTime();
+    }
 
     function splitBlanksToWoAndAbsent(blankCount) {
       const b = Math.max(0, Number(blankCount) || 0);
@@ -312,7 +325,7 @@
       return `${y}-${String(m).padStart(2, '0')}`;
     }
 
-    function parseHeaderDate(str) {
+    function parseHeaderDate(str, cycleMonthIdx = null, cycleYear = null) {
       if (!str) return null;
       const clean = String(str).trim();
       let m;
@@ -329,16 +342,25 @@
 
       m = clean.match(/^(\d{1,2})[\s\-\/]+([A-Za-z]+)(?:[\s\-\/,]+(\d{2,4}))?/);
       if (m && SHORT_MONTHS[m[2].toLowerCase()] !== undefined) {
-        let y = m[3] ? +m[3] : new Date().getFullYear();
+        const day = +m[1];
+        const mIdx = SHORT_MONTHS[m[2].toLowerCase()];
+        let y = m[3] ? +m[3] : (cycleYear || new Date().getFullYear());
         if (y < 100) y += 2000;
-        return new Date(y, SHORT_MONTHS[m[2].toLowerCase()], +m[1]);
+        if (!m[3] && cycleMonthIdx !== null && cycleYear !== null) {
+          // 26-31 of previous month belongs to previous year if cycle is Jan
+          if (day >= 26 && cycleMonthIdx === 0) y = cycleYear - 1;
+          else y = cycleYear;
+        }
+        return new Date(y, mIdx, day);
       }
 
       m = clean.match(/^([A-Za-z]+)[\s\-\/]+(\d{1,2})(?:[\s\-\/,]+(\d{2,4}))?/);
       if (m && SHORT_MONTHS[m[1].toLowerCase()] !== undefined) {
-        let y = m[3] ? +m[3] : new Date().getFullYear();
+        const day = +m[2];
+        const mIdx = SHORT_MONTHS[m[1].toLowerCase()];
+        let y = m[3] ? +m[3] : (cycleYear || new Date().getFullYear());
         if (y < 100) y += 2000;
-        return new Date(y, SHORT_MONTHS[m[1].toLowerCase()], +m[2]);
+        return new Date(y, mIdx, day);
       }
 
       return null;
@@ -353,7 +375,7 @@
       }
       const key = `${y}-${String(m).padStart(2, '0')}`;
       const label = `${MONTH_NAMES[m]} ${y}`;
-      return { key, label, sortVal: y * 100 + m };
+      return { key, label, sortVal: y * 100 + m, cycleMonthIdx: m, cycleYear: y };
     }
 
     function showStatus(msg) {
@@ -405,31 +427,35 @@
       }
 
       const header = rows[headerRowIdx];
-      let nameCol = header.findIndex(h => /name|employee|emp|id/i.test(String(h || "")));
-      if (nameCol === -1) nameCol = 0;
-
-      let deptCol = header.findIndex(h => /dept|department|process|zone|bu/i.test(String(h || "")));
-      let desigCol = header.findIndex(h => /desig|designation|role|post|profile|title/i.test(String(h || "")));
-
-      const firstDateCol = header.findIndex((_, idx) => idx !== nameCol && parseHeaderDate(header[idx]));
-      if (deptCol === -1 && firstDateCol > nameCol + 1) deptCol = nameCol + 1;
-      if (desigCol === -1 && firstDateCol > (deptCol > -1 ? deptCol + 1 : nameCol + 1)) {
-        desigCol = (deptCol > -1 ? deptCol : nameCol) + 1;
+      const firstDateCol = header.findIndex((_, idx) => parseHeaderDate(header[idx]));
+      const detailColIndices = [];
+      for (let c = 0; c < (firstDateCol > -1 ? firstDateCol : header.length); c++) {
+        const hText = String(header[c] || "").trim();
+        if (hText && !parseHeaderDate(hText)) {
+          detailColIndices.push({ colIdx: c, label: hText });
+        }
       }
+
+      let nameCol = detailColIndices.find(d => /name|employee|emp/i.test(d.label))?.colIdx ?? 0;
+      let deptCol = detailColIndices.find(d => /dept|department|process|zone|bu/i.test(d.label))?.colIdx ?? -1;
+      let desigCol = detailColIndices.find(d => /desig|designation|role|post|profile|title/i.test(d.label))?.colIdx ?? -1;
+      let statusCol = detailColIndices.find(d => /status|active/i.test(d.label))?.colIdx ?? -1;
+      let vendorCol = detailColIndices.find(d => /vendor|agency|contractor/i.test(d.label))?.colIdx ?? -1;
 
       const cycleMap = new Map();
       for (let c = 0; c < header.length; c++) {
-        if (c === nameCol || c === deptCol || c === desigCol) continue;
         const d = parseHeaderDate(header[c]);
         if (!d) continue;
         const info = getCycleInfo(d);
+        const adjustedDate = parseHeaderDate(header[c], info.cycleMonthIdx, info.cycleYear) || d;
         if (!cycleMap.has(info.key)) {
           cycleMap.set(info.key, { ...info, dateCols: [] });
         }
         cycleMap.get(info.key).dateCols.push({
           colIdx: c,
           dateLabel: String(header[c]).trim(),
-          dateObj: d
+          dateObj: adjustedDate,
+          isPastOrToday: isPastOrToday(adjustedDate)
         });
       }
 
@@ -448,14 +474,25 @@
           const empName = String(row[nameCol] || "").trim();
           if (!empName || /^total$/i.test(empName)) continue;
 
+          const details = {};
+          for (const dc of detailColIndices) {
+            details[dc.colIdx] = String(row[dc.colIdx] || "").trim();
+          }
+
           const dept = deptCol > -1 ? (String(row[deptCol] || "").trim() || "General") : "General";
           const desig = desigCol > -1 ? (String(row[desigCol] || "").trim() || "Staff") : "Staff";
+          const status = statusCol > -1 ? (String(row[statusCol] || "").trim() || "—") : "—";
+          const vendor = vendorCol > -1 ? (String(row[vendorCol] || "").trim() || "—") : "—";
 
           const dailyMap = {};
           const stats = {
             name: empName,
             dept,
             desig,
+            status,
+            vendor,
+            details,
+            detailColIndices,
             P: 0, N: 0, HD: 0, HN: 0, HP: 0, NHP: 0,
             L: 0, H: 0, blanks: 0,
             totalPresent: 0, weekOff: 0, absent: 0,
@@ -464,9 +501,12 @@
 
           for (const dc of month.dateCols) {
             const code = String(row[dc.colIdx] || "").trim().toUpperCase();
-            dailyMap[dc.dateLabel] = code;
-            if (!code) stats.blanks++;
-            else if (code === "P") stats.P++;
+            dailyMap[dc.dateLabel] = { code, isPastOrToday: dc.isPastOrToday };
+
+            if (!code) {
+              // Count blank cells only up to today (17 Dec)
+              if (dc.isPastOrToday) stats.blanks++;
+            } else if (code === "P") stats.P++;
             else if (code === "N") stats.N++;
             else if (code === "HD") stats.HD++;
             else if (code === "HN") stats.HN++;
@@ -486,6 +526,7 @@
 
         return {
           ...month,
+          detailColIndices,
           isCurrent: month.key === currentCycleKey,
           employees
         };
@@ -537,26 +578,41 @@
       const month = monthsData.find(m => m.key === selectedMonthKey);
       if (!month) return;
 
-      const depts = Array.from(new Set(month.employees.map(e => e.dept))).sort();
-      const desigs = Array.from(new Set(month.employees.map(e => e.desig))).sort();
+      const depts = Array.from(new Set(month.employees.map(e => e.dept))).filter(Boolean).sort();
+      const desigs = Array.from(new Set(month.employees.map(e => e.desig))).filter(Boolean).sort();
+      const statuses = Array.from(new Set(month.employees.map(e => e.status))).filter(v => v && v !== "—").sort();
+      const vendors = Array.from(new Set(month.employees.map(e => e.vendor))).filter(v => v && v !== "—").sort();
 
-      const deptSel = document.getElementById("deptFilter");
-      const prevDept = deptSel.value;
-      deptSel.innerHTML = `<option value="ALL">All Departments</option>` +
-        depts.map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join("");
-      if (depts.includes(prevDept)) deptSel.value = prevDept;
+      setSelectOptions("deptFilter", depts, "All Departments");
+      setSelectOptions("desigFilter", desigs, "All Designations");
+      setSelectOptions("statusFilter", statuses, "All Status");
 
-      const desigSel = document.getElementById("desigFilter");
-      const prevDesig = desigSel.value;
-      desigSel.innerHTML = `<option value="ALL">All Designations</option>` +
-        desigs.map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join("");
-      if (desigs.includes(prevDesig)) desigSel.value = prevDesig;
+      setSelectOptions("empDeptFilter", depts, "Dept: All");
+      setSelectOptions("empDesigFilter", desigs, "Designation: All");
+      setSelectOptions("empStatusFilter", statuses, "Status: All");
+      setSelectOptions("empVendorFilter", vendors, "Vendor: All");
 
       const dateSel = document.getElementById("dateFilter");
       const prevDate = dateSel.value;
       dateSel.innerHTML = `<option value="ALL">All Dates (Month View)</option>` +
-        month.dateCols.map(dc => `<option value="${escapeHtml(dc.dateLabel)}">${escapeHtml(dc.dateLabel)}</option>`).join("");
+        month.dateCols.map(dc => `<option value="${escapeHtml(dc.dateLabel)}">${escapeHtml(dc.dateLabel)}${dc.isPastOrToday ? '' : ' (Future)'}</option>`).join("");
       if (month.dateCols.some(dc => dc.dateLabel === prevDate)) dateSel.value = prevDate;
+    }
+
+    function setSelectOptions(id, items, defaultLabel) {
+      const sel = document.getElementById(id);
+      const prev = sel.value;
+      sel.innerHTML = `<option value="ALL">${defaultLabel}</option>` +
+        items.map(v => `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join("");
+      if (items.includes(prev)) sel.value = prev;
+    }
+
+    function resetEmpTableFilters() {
+      document.getElementById("empVendorFilter").value = "ALL";
+      document.getElementById("empStatusFilter").value = "ALL";
+      document.getElementById("empDeptFilter").value = "ALL";
+      document.getElementById("empDesigFilter").value = "ALL";
+      renderDashboard();
     }
 
     function renderDashboard() {
@@ -566,8 +622,14 @@
       const query = document.getElementById("searchInput").value.trim().toLowerCase();
       const deptVal = document.getElementById("deptFilter").value;
       const desigVal = document.getElementById("desigFilter").value;
+      const statusVal = document.getElementById("statusFilter").value;
       const dateVal = document.getElementById("dateFilter").value;
       const isDateSpecific = dateVal !== "ALL";
+
+      const empVendorVal = document.getElementById("empVendorFilter").value;
+      const empStatusVal = document.getElementById("empStatusFilter").value;
+      const empDeptVal = document.getElementById("empDeptFilter").value;
+      const empDesigVal = document.getElementById("empDesigFilter").value;
 
       document.getElementById("activeMonthTitle").textContent = month.label;
       const badge = document.getElementById("activeMonthBadge");
@@ -578,22 +640,32 @@
         badge.classList.add("hidden");
       }
       document.getElementById("activeMonthSub").textContent = isDateSpecific
-        ? `Date-wise snapshot for ${dateVal} (${month.dateCols.length} days in cycle)`
-        : `26–25 cycle summary • ${month.dateCols.length} days tracked`;
+        ? `Date-wise snapshot for ${dateVal}`
+        : `26–25 cycle • Blanks counted up to today (${new Date().toLocaleDateString()})`;
 
-      const filteredEmps = month.employees.filter(e => {
-        if (query && !e.name.toLowerCase().includes(query) && !e.dept.toLowerCase().includes(query) && !e.desig.toLowerCase().includes(query)) return false;
+      const baseFilteredEmps = month.employees.filter(e => {
+        if (query) {
+          const allText = [e.name, e.dept, e.desig, e.status, e.vendor, ...Object.values(e.details)].join(" ").toLowerCase();
+          if (!allText.includes(query)) return false;
+        }
         if (deptVal !== "ALL" && e.dept !== deptVal) return false;
         if (desigVal !== "ALL" && e.desig !== desigVal) return false;
+        if (statusVal !== "ALL" && e.status !== statusVal) return false;
         return true;
       });
 
-      // Option B: If monthly blanks <= 4, blank day is WO (1); if > 4, split according to monthly WO/Absent ratio
-      const empRows = filteredEmps.map(e => {
-        if (!isDateSpecific) {
-          return { ...e };
-        }
-        const code = e.dailyMap[dateVal] || "";
+      const empTableFilteredEmps = baseFilteredEmps.filter(e => {
+        if (empVendorVal !== "ALL" && e.vendor !== empVendorVal) return false;
+        if (empStatusVal !== "ALL" && e.status !== empStatusVal) return false;
+        if (empDeptVal !== "ALL" && e.dept !== empDeptVal) return false;
+        if (empDesigVal !== "ALL" && e.desig !== empDesigVal) return false;
+        return true;
+      });
+
+      function computeEmpRow(e) {
+        if (!isDateSpecific) return { ...e };
+        const cell = e.dailyMap[dateVal] || { code: "", isPastOrToday: true };
+        const code = cell.code;
         const P = code === "P" ? 1 : 0;
         const N = code === "N" ? 1 : 0;
         const HD = code === "HD" ? 1 : 0;
@@ -602,12 +674,12 @@
         const NHP = code === "NHP" ? 1 : 0;
         const L = code === "L" ? 1 : 0;
         const H = code === "H" ? 1 : 0;
-        const isBlank = !code;
+        const isPastBlank = !code && cell.isPastOrToday;
         const totalPresent = P + N + HD + HN + HP + NHP;
 
         let weekOff = 0;
         let absent = 0;
-        if (isBlank) {
+        if (isPastBlank) {
           if (e.blanks <= 4) {
             weekOff = 1;
             absent = 0;
@@ -618,110 +690,161 @@
           }
         }
 
-        return {
-          ...e,
-          P, N, HD, HN, HP, NHP, L, H,
-          totalPresent,
-          weekOff,
-          absent
-        };
-      });
+        return { ...e, P, N, HD, HN, HP, NHP, L, H, totalPresent, weekOff, absent };
+      }
 
-      const formatNum = (val) => Number.isInteger(val) ? val : Number(val.toFixed(2));
+      const summaryRows = baseFilteredEmps.map(computeEmpRow);
+      const empRows = empTableFilteredEmps.map(computeEmpRow);
 
-      const totPresent = formatNum(empRows.reduce((a, b) => a + b.totalPresent, 0));
-      const totAbsent = formatNum(empRows.reduce((a, b) => a + b.absent, 0));
-      const totWO = formatNum(empRows.reduce((a, b) => a + b.weekOff, 0));
-      const totLeave = formatNum(empRows.reduce((a, b) => a + b.L, 0));
-      const totHoliday = formatNum(empRows.reduce((a, b) => a + b.H, 0));
+      const totPresent = formatNumVal(summaryRows.reduce((a, b) => a + b.totalPresent, 0));
+      const totAbsent = formatNumVal(summaryRows.reduce((a, b) => a + b.absent, 0));
+      const totWO = formatNumVal(summaryRows.reduce((a, b) => a + b.weekOff, 0));
+      const totLeave = formatNumVal(summaryRows.reduce((a, b) => a + b.L, 0));
+      const totHoliday = formatNumVal(summaryRows.reduce((a, b) => a + b.H, 0));
 
-      document.getElementById("kpiStaff").textContent = empRows.length;
+      document.getElementById("kpiStaff").textContent = summaryRows.length;
       document.getElementById("kpiPresent").textContent = totPresent;
       document.getElementById("kpiAbsent").textContent = totAbsent;
       document.getElementById("kpiWO").textContent = totWO;
       document.getElementById("kpiLeave").textContent = totLeave;
       document.getElementById("kpiHoliday").textContent = totHoliday;
 
-      const groupMap = new Map();
-      for (const r of empRows) {
-        const gKey = `${r.dept}|||${r.desig}`;
-        if (!groupMap.has(gKey)) {
-          groupMap.set(gKey, {
+      // Group by Department first so every designation under a department appears together
+      const deptMap = new Map();
+      for (const r of summaryRows) {
+        if (!deptMap.has(r.dept)) {
+          deptMap.set(r.dept, {
             dept: r.dept,
-            desig: r.desig,
-            staff: 0,
-            totalPresent: 0,
-            P: 0, N: 0, HD: 0, HN: 0, HP: 0, NHP: 0,
-            L: 0, H: 0, weekOff: 0, absent: 0
+            staff: 0, totalPresent: 0, P: 0, N: 0, HD: 0, HN: 0, HP: 0, NHP: 0, L: 0, H: 0, weekOff: 0, absent: 0,
+            desigs: new Map()
           });
         }
-        const g = groupMap.get(gKey);
+        const dObj = deptMap.get(r.dept);
+        dObj.staff++;
+        dObj.totalPresent += r.totalPresent;
+        dObj.P += r.P; dObj.N += r.N; dObj.HD += r.HD; dObj.HN += r.HN; dObj.HP += r.HP; dObj.NHP += r.NHP;
+        dObj.L += r.L; dObj.H += r.H; dObj.weekOff += r.weekOff; dObj.absent += r.absent;
+
+        if (!dObj.desigs.has(r.desig)) {
+          dObj.desigs.set(r.desig, {
+            dept: r.dept, desig: r.desig,
+            staff: 0, totalPresent: 0, P: 0, N: 0, HD: 0, HN: 0, HP: 0, NHP: 0, L: 0, H: 0, weekOff: 0, absent: 0
+          });
+        }
+        const g = dObj.desigs.get(r.desig);
         g.staff++;
         g.totalPresent += r.totalPresent;
         g.P += r.P; g.N += r.N; g.HD += r.HD; g.HN += r.HN; g.HP += r.HP; g.NHP += r.NHP;
         g.L += r.L; g.H += r.H; g.weekOff += r.weekOff; g.absent += r.absent;
       }
 
-      const groups = Array.from(groupMap.values()).sort((a, b) => b.totalPresent - a.totalPresent);
+      const sortedDepts = Array.from(deptMap.values()).sort((a, b) => a.dept.localeCompare(b.dept));
+      const flatGroupsForChart = [];
+      let groupHtmlRows = "";
 
-      document.getElementById("groupTableTitle").textContent = isDateSpecific
-        ? `Department & Designation Summary (${dateVal})`
-        : `Department & Designation Summary (${month.label})`;
-      document.getElementById("groupTableSub").textContent = isDateSpecific
-        ? `Date-wise count on ${dateVal} grouped by Department & Designation`
-        : `Month-wise count grouped by Department & Designation (e.g., B2C Pickers)`;
-
-      document.getElementById("groupTableBody").innerHTML = groups.length === 0
-        ? `<tr><td colspan="14" class="text-center py-6 text-slate-400">No matching records.</td></tr>`
-        : groups.map((g, i) => {
-          const gWo = formatNum(g.weekOff);
-          const gAbs = formatNum(g.absent);
-          return `
-            <tr class="${i % 2 === 0 ? 'bg-white' : 'bg-slate-50/70'} hover:bg-blue-50/50 border-b border-slate-100">
-              <td class="px-4 py-3 font-semibold text-slate-800 whitespace-nowrap">${escapeHtml(g.dept)}</td>
-              <td class="px-4 py-3 font-medium text-blue-700 whitespace-nowrap">${escapeHtml(g.desig)}</td>
-              <td class="px-3 py-3 text-center font-semibold text-slate-700">${g.staff}</td>
-              <td class="px-3 py-3 text-center"><span class="badge bg-emerald-600 text-white">${formatNum(g.totalPresent)}</span></td>
-              <td class="px-2 py-3 text-center text-emerald-700 font-medium">${g.P}</td>
-              <td class="px-2 py-3 text-center text-indigo-700 font-medium">${g.N}</td>
-              <td class="px-2 py-3 text-center text-amber-700 font-medium">${g.HD}</td>
-              <td class="px-2 py-3 text-center text-purple-700 font-medium">${g.HN}</td>
-              <td class="px-2 py-3 text-center text-teal-700 font-medium">${g.HP}</td>
-              <td class="px-2 py-3 text-center text-cyan-700 font-medium">${g.NHP}</td>
-              <td class="px-2 py-3 text-center text-sky-700 font-medium">${g.L}</td>
-              <td class="px-2 py-3 text-center text-slate-600 font-medium">${g.H}</td>
-              <td class="px-2 py-3 text-center"><span class="badge bg-slate-200 text-slate-700">${gWo}</span></td>
-              <td class="px-3 py-3 text-center"><span class="badge ${gAbs > 0 ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-400'}">${gAbs}</span></td>
+      for (const dObj of sortedDepts) {
+        const desigList = Array.from(dObj.desigs.values()).sort((a, b) => b.totalPresent - a.totalPresent);
+        for (const g of desigList) {
+          flatGroupsForChart.push(g);
+          const gWo = formatNumVal(g.weekOff);
+          const gAbs = formatNumVal(g.absent);
+          groupHtmlRows += `
+            <tr class="bg-white hover:bg-blue-50/50 border-b border-slate-100">
+              <td class="px-4 py-2.5 font-semibold text-slate-800 whitespace-nowrap">${escapeHtml(g.dept)}</td>
+              <td class="px-4 py-2.5 font-medium text-blue-700 whitespace-nowrap">${escapeHtml(g.desig)}</td>
+              <td class="px-3 py-2.5 text-center font-semibold text-slate-700">${g.staff}</td>
+              <td class="px-3 py-2.5 text-center"><span class="badge bg-emerald-600 text-white">${formatNumVal(g.totalPresent)}</span></td>
+              <td class="px-2 py-2.5 text-center text-emerald-700 font-medium">${g.P}</td>
+              <td class="px-2 py-2.5 text-center text-indigo-700 font-medium">${g.N}</td>
+              <td class="px-2 py-2.5 text-center text-amber-700 font-medium">${g.HD}</td>
+              <td class="px-2 py-2.5 text-center text-purple-700 font-medium">${g.HN}</td>
+              <td class="px-2 py-2.5 text-center text-teal-700 font-medium">${g.HP}</td>
+              <td class="px-2 py-2.5 text-center text-cyan-700 font-medium">${g.NHP}</td>
+              <td class="px-2 py-2.5 text-center text-sky-700 font-medium">${g.L}</td>
+              <td class="px-2 py-2.5 text-center text-slate-600 font-medium">${g.H}</td>
+              <td class="px-2 py-2.5 text-center"><span class="badge bg-slate-200 text-slate-700">${gWo}</span></td>
+              <td class="px-3 py-2.5 text-center"><span class="badge ${gAbs > 0 ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-400'}">${gAbs}</span></td>
             </tr>
           `;
-        }).join("");
+        }
+        // Department subtotal row
+        const dWo = formatNumVal(dObj.weekOff);
+        const dAbs = formatNumVal(dObj.absent);
+        groupHtmlRows += `
+          <tr class="bg-slate-100/90 font-semibold text-slate-900 border-b-2 border-slate-200">
+            <td class="px-4 py-2.5 whitespace-nowrap">${escapeHtml(dObj.dept)} Total</td>
+            <td class="px-4 py-2.5 text-xs uppercase text-slate-500">All Designations (${desigList.length})</td>
+            <td class="px-3 py-2.5 text-center">${dObj.staff}</td>
+            <td class="px-3 py-2.5 text-center"><span class="badge bg-emerald-700 text-white">${formatNumVal(dObj.totalPresent)}</span></td>
+            <td class="px-2 py-2.5 text-center">${dObj.P}</td>
+            <td class="px-2 py-2.5 text-center">${dObj.N}</td>
+            <td class="px-2 py-2.5 text-center">${dObj.HD}</td>
+            <td class="px-2 py-2.5 text-center">${dObj.HN}</td>
+            <td class="px-2 py-2.5 text-center">${dObj.HP}</td>
+            <td class="px-2 py-2.5 text-center">${dObj.NHP}</td>
+            <td class="px-2 py-2.5 text-center">${dObj.L}</td>
+            <td class="px-2 py-2.5 text-center">${dObj.H}</td>
+            <td class="px-2 py-2.5 text-center">${dWo}</td>
+            <td class="px-3 py-2.5 text-center text-rose-700">${dAbs}</td>
+          </tr>
+        `;
+      }
 
+      document.getElementById("groupTableBody").innerHTML = groupHtmlRows ||
+        `<tr><td colspan="14" class="text-center py-6 text-slate-400">No matching records.</td></tr>`;
+
+      // Render Employee Table with Sheet Detail Columns + Summary Metrics
+      const detailCols = month.detailColIndices && month.detailColIndices.length > 0
+        ? month.detailColIndices
+        : [{ colIdx: 0, label: "Employee" }];
+
+      document.getElementById("empTableHead").innerHTML = `
+        <tr>
+          ${detailCols.map(dc => `<th class="px-3.5 py-3 whitespace-nowrap">${escapeHtml(dc.label)}</th>`).join("")}
+          <th class="px-3 py-3 text-center whitespace-nowrap">Total Present</th>
+          <th class="px-2 py-3 text-center">P</th>
+          <th class="px-2 py-3 text-center">N</th>
+          <th class="px-2 py-3 text-center">HD</th>
+          <th class="px-2 py-3 text-center">HN</th>
+          <th class="px-2 py-3 text-center">HP</th>
+          <th class="px-2 py-3 text-center">NHP</th>
+          <th class="px-2 py-3 text-center">L</th>
+          <th class="px-2 py-3 text-center">H</th>
+          <th class="px-2 py-3 text-center">WO</th>
+          <th class="px-3 py-3 text-center">Absent</th>
+        </tr>
+      `;
+
+      const totalColsCount = detailCols.length + 11;
       document.getElementById("empTableBody").innerHTML = empRows.length === 0
-        ? `<tr><td colspan="14" class="text-center py-6 text-slate-400">No employees found.</td></tr>`
+        ? `<tr><td colspan="${totalColsCount}" class="text-center py-6 text-slate-400">No employees found.</td></tr>`
         : empRows.map((e, i) => {
-          const eWo = formatNum(e.weekOff);
-          const eAbs = formatNum(e.absent);
+          const eWo = formatNumVal(e.weekOff);
+          const eAbs = formatNumVal(e.absent);
+          const detailCells = detailCols.map((dc, idx) => {
+            const val = e.details[dc.colIdx] || "—";
+            return `<td class="px-3.5 py-2.5 whitespace-nowrap ${idx === 0 ? 'font-semibold text-slate-800' : 'text-slate-600'}">${escapeHtml(val)}</td>`;
+          }).join("");
+
           return `
             <tr class="${i % 2 === 0 ? 'bg-white' : 'bg-slate-50/70'} hover:bg-blue-50/50 border-b border-slate-100">
-              <td class="px-4 py-3 font-semibold text-slate-800 whitespace-nowrap">${escapeHtml(e.name)}</td>
-              <td class="px-3 py-3 text-slate-600 whitespace-nowrap">${escapeHtml(e.dept)}</td>
-              <td class="px-3 py-3 text-slate-600 whitespace-nowrap">${escapeHtml(e.desig)}</td>
-              <td class="px-3 py-3 text-center"><span class="badge bg-emerald-600 text-white">${formatNum(e.totalPresent)}</span></td>
-              <td class="px-2 py-3 text-center text-emerald-700 font-medium">${e.P}</td>
-              <td class="px-2 py-3 text-center text-indigo-700 font-medium">${e.N}</td>
-              <td class="px-2 py-3 text-center text-amber-700 font-medium">${e.HD}</td>
-              <td class="px-2 py-3 text-center text-purple-700 font-medium">${e.HN}</td>
-              <td class="px-2 py-3 text-center text-teal-700 font-medium">${e.HP}</td>
-              <td class="px-2 py-3 text-center text-cyan-700 font-medium">${e.NHP}</td>
-              <td class="px-2 py-3 text-center text-sky-700 font-medium">${e.L}</td>
-              <td class="px-2 py-3 text-center text-slate-600 font-medium">${e.H}</td>
-              <td class="px-2 py-3 text-center"><span class="badge bg-slate-200 text-slate-700">${eWo}</span></td>
-              <td class="px-3 py-3 text-center"><span class="badge ${eAbs > 0 ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-400'}">${eAbs}</span></td>
+              ${detailCells}
+              <td class="px-3 py-2.5 text-center"><span class="badge bg-emerald-600 text-white">${formatNumVal(e.totalPresent)}</span></td>
+              <td class="px-2 py-2.5 text-center text-emerald-700 font-medium">${e.P}</td>
+              <td class="px-2 py-2.5 text-center text-indigo-700 font-medium">${e.N}</td>
+              <td class="px-2 py-2.5 text-center text-amber-700 font-medium">${e.HD}</td>
+              <td class="px-2 py-2.5 text-center text-purple-700 font-medium">${e.HN}</td>
+              <td class="px-2 py-2.5 text-center text-teal-700 font-medium">${e.HP}</td>
+              <td class="px-2 py-2.5 text-center text-cyan-700 font-medium">${e.NHP}</td>
+              <td class="px-2 py-2.5 text-center text-sky-700 font-medium">${e.L}</td>
+              <td class="px-2 py-2.5 text-center text-slate-600 font-medium">${e.H}</td>
+              <td class="px-2 py-2.5 text-center"><span class="badge bg-slate-200 text-slate-700">${eWo}</span></td>
+              <td class="px-3 py-2.5 text-center"><span class="badge ${eAbs > 0 ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-400'}">${eAbs}</span></td>
             </tr>
           `;
         }).join("");
 
-      renderCharts(month, filteredEmps, groups, isDateSpecific, dateVal);
+      renderCharts(month, baseFilteredEmps, flatGroupsForChart, isDateSpecific, dateVal);
     }
 
     function renderCharts(month, filteredEmps, groups, isDateSpecific, dateVal) {
@@ -758,16 +881,16 @@
       const dailyPresent = dateLabels.map(dLbl => {
         let p = 0;
         for (const emp of filteredEmps) {
-          const code = emp.dailyMap[dLbl] || "";
-          if (PRESENT_CODES.has(code)) p++;
+          const cell = emp.dailyMap[dLbl];
+          if (cell && PRESENT_CODES.has(cell.code)) p++;
         }
         return p;
       });
       const dailyBlanks = dateLabels.map(dLbl => {
         let b = 0;
         for (const emp of filteredEmps) {
-          const code = emp.dailyMap[dLbl] || "";
-          if (!code) b++;
+          const cell = emp.dailyMap[dLbl];
+          if (cell && !cell.code && cell.isPastOrToday) b++;
         }
         return b;
       });
@@ -788,7 +911,7 @@
               tension: 0.35
             },
             {
-              label: "Blank Cells",
+              label: "Past Blank Cells",
               data: dailyBlanks,
               borderColor: "#f43f5e",
               backgroundColor: "rgba(244, 63, 94, 0.08)",
