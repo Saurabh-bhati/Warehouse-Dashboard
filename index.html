@@ -3,100 +3,270 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Employee Attendance Dashboard</title>
+  <title>Warehouse Attendance Dashboard</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
   <style>
     body { background: #f1f5f9; font-family: 'Inter', system-ui, -apple-system, sans-serif; }
-    .badge { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; padding: 2px 7px; border-radius: 6px; font-size: 12px; font-weight: 600; }
-    .accordion-content { max-height: 0; overflow: hidden; transition: max-height 0.35s ease; }
-    .accordion-item.open .accordion-content { max-height: 5000px; }
-    .accordion-item.open .chevron { transform: rotate(180deg); }
-    .chevron { transition: transform 0.25s ease; }
+    .badge { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; padding: 2px 7px; border-radius: 6px; font-size: 12px; font-weight: 600; }
     @keyframes spin { to { transform: rotate(360deg); } }
     .spinning { animation: spin 0.8s linear infinite; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
   </style>
 </head>
-<body class="text-slate-800 min-h-screen">
+<body class="text-slate-800 min-h-screen flex">
 
-  <!-- Top Navbar -->
-  <header class="bg-slate-900 text-white shadow-lg sticky top-0 z-30">
-    <div class="max-w-7xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-4">
-      <div class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-xl bg-indigo-500 flex items-center justify-center text-lg shadow">
-          <i class="fa-solid fa-calendar-check"></i>
-        </div>
-        <div>
-          <h1 class="text-lg font-bold tracking-tight">Attendance Dashboard</h1>
-          <p class="text-xs text-slate-400">26th–25th Monthly Cycle • Live Google Sheet Sync</p>
-        </div>
-      </div>
+  <!-- Mobile Sidebar Backdrop -->
+  <div id="sidebarBackdrop" onclick="toggleSidebar(false)" class="fixed inset-0 bg-slate-900/60 z-30 hidden lg:hidden"></div>
 
-      <div class="flex items-center gap-3">
-        <span id="lastUpdated" class="text-xs text-slate-400 hidden sm:inline">Loading...</span>
-        <button onclick="loadData(true)" id="refreshBtn" class="bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium px-4 py-2 rounded-lg flex items-center gap-2 transition cursor-pointer">
-          <i class="fa-solid fa-rotate" id="refreshIcon"></i> Refresh Data
+  <!-- Left Sidebar (Dark Enterprise Style) -->
+  <aside id="sidebar" class="fixed lg:static inset-y-0 left-0 z-40 w-72 bg-[#070d1b] text-slate-200 flex flex-col justify-between transition-transform duration-200 -translate-x-full lg:translate-x-0 shrink-0">
+    <div class="p-4 space-y-6 overflow-y-auto">
+      <!-- Brand Header -->
+      <div class="flex items-center justify-between pb-4 border-b border-slate-800">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center text-white text-lg shadow-lg shadow-blue-600/30">
+            <i class="fa-solid fa-warehouse"></i>
+          </div>
+          <div>
+            <div class="font-bold text-white text-sm tracking-wide">Warehouse HRMS</div>
+            <div class="text-[11px] text-slate-400">26–25 Attendance Cycle</div>
+          </div>
+        </div>
+        <button onclick="toggleSidebar(false)" class="lg:hidden text-slate-400 hover:text-white p-1">
+          <i class="fa-solid fa-xmark text-lg"></i>
         </button>
       </div>
-    </div>
-  </header>
 
-  <main class="max-w-7xl mx-auto px-4 py-6 space-y-6">
-
-    <!-- Legend / Rules Bar -->
-    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
-      <div class="flex flex-wrap items-center gap-2">
-        <span class="font-semibold text-slate-700 mr-1">Codes:</span>
-        <span class="badge bg-emerald-100 text-emerald-700">P: Day</span>
-        <span class="badge bg-indigo-100 text-indigo-700">N: Night</span>
-        <span class="badge bg-amber-100 text-amber-700">HD: Half Day</span>
-        <span class="badge bg-purple-100 text-purple-700">HN: Half Night</span>
-        <span class="badge bg-teal-100 text-teal-700">HP: Hol. Present</span>
-        <span class="badge bg-cyan-100 text-cyan-700">NHP: Night Hol. Pres.</span>
-        <span class="badge bg-sky-100 text-sky-700">L: Leave</span>
-        <span class="badge bg-slate-200 text-slate-700">H: Holiday</span>
-        <span class="badge bg-rose-100 text-rose-700">Blank: 4 WO, baaki Absent</span>
-      </div>
-      <div class="text-slate-500 font-medium">
-        Total Present = P + N + HD + HN + HP + NHP
+      <!-- Months Navigation List -->
+      <div>
+        <div class="px-2 mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400 flex items-center justify-between">
+          <span>Months (26–25)</span>
+          <span id="monthCountBadge" class="bg-slate-800 text-slate-300 px-2 py-0.5 rounded-full text-[10px]">0</span>
+        </div>
+        <nav id="monthNavList" class="space-y-1">
+          <div class="text-xs text-slate-500 px-3 py-2">Loading months...</div>
+        </nav>
       </div>
     </div>
 
-    <!-- Search & Filter -->
-    <div class="flex flex-wrap items-center gap-3">
-      <div class="relative flex-1 min-w-[220px]">
-        <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
-        <input id="searchInput" type="text" oninput="renderAll()" placeholder="Search employee name..." class="w-full pl-9 pr-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+    <!-- Sidebar Footer Status -->
+    <div class="p-4 border-t border-slate-800 bg-[#050914]">
+      <div class="flex items-center gap-2 text-xs font-medium text-emerald-400">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        <span>Live Sheet Priority Sync</span>
       </div>
-      <button onclick="expandAll(true)" class="px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-50 shadow-sm cursor-pointer">
-        Expand All
-      </button>
-      <button onclick="expandAll(false)" class="px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-50 shadow-sm cursor-pointer">
-        Collapse All
-      </button>
+      <div id="lastUpdated" class="text-[11px] text-slate-400 mt-1">Syncing...</div>
     </div>
+  </aside>
 
-    <!-- Error / Status Box -->
-    <div id="statusBox" class="hidden bg-amber-50 border border-amber-200 text-amber-800 rounded-xl p-4 text-sm"></div>
+  <!-- Main Content Area -->
+  <div class="flex-1 flex flex-col min-w-0">
 
-    <!-- Loading Spinner -->
-    <div id="loadingBox" class="bg-white rounded-xl border border-slate-200 p-12 text-center shadow-sm">
-      <i class="fa-solid fa-circle-notch spinning text-3xl text-indigo-600 mb-3"></i>
-      <p class="text-slate-600 font-medium">Google Sheet se live attendance data load ho raha hai...</p>
-    </div>
+    <!-- Top Header -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-20 px-4 lg:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+      <div class="flex items-center gap-3">
+        <button onclick="toggleSidebar(true)" class="lg:hidden p-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer">
+          <i class="fa-solid fa-bars"></i>
+        </button>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 id="activeMonthTitle" class="text-lg lg:text-xl font-bold text-slate-900">Attendance Overview</h1>
+            <span id="activeMonthBadge" class="hidden text-xs font-semibold px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-700"></span>
+          </div>
+          <p id="activeMonthSub" class="text-xs text-slate-500">Department, Designation, Date-wise & Employee Analytics</p>
+        </div>
+      </div>
 
-    <!-- Monthly Accordions Container -->
-    <div id="monthsContainer" class="space-y-4"></div>
+      <div class="flex items-center gap-2.5">
+        <button onclick="loadData(true)" class="bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-medium px-3.5 py-2 rounded-xl flex items-center gap-2 shadow-sm transition cursor-pointer">
+          <i class="fa-solid fa-rotate" id="refreshIcon"></i>
+          <span>Refresh Data</span>
+        </button>
+      </div>
+    </header>
 
-  </main>
+    <!-- Body Container -->
+    <main class="p-4 lg:p-6 space-y-6 max-w-[1600px] w-full mx-auto">
 
-  <footer class="text-center text-xs text-slate-400 py-6">
-    Auto-synced from Google Sheets • Built for GitHub Pages
-  </footer>
+      <!-- Codes Legend -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="font-semibold text-slate-700 mr-1">Codes:</span>
+          <span class="badge bg-emerald-100 text-emerald-700">P: Day</span>
+          <span class="badge bg-indigo-100 text-indigo-700">N: Night</span>
+          <span class="badge bg-amber-100 text-amber-700">HD: Half Day</span>
+          <span class="badge bg-purple-100 text-purple-700">HN: Half Night</span>
+          <span class="badge bg-teal-100 text-teal-700">HP: Hol. Present</span>
+          <span class="badge bg-cyan-100 text-cyan-700">NHP: Night Hol. Pres.</span>
+          <span class="badge bg-sky-100 text-sky-700">L: Leave</span>
+          <span class="badge bg-slate-200 text-slate-700">H: Holiday</span>
+          <span class="badge bg-rose-100 text-rose-700">Blank: 4 WO, baaki Absent</span>
+        </div>
+        <span class="text-slate-500 font-medium">Total Present = P + N + HD + HN + HP + NHP</span>
+      </div>
+
+      <!-- Filters Bar -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        <div class="relative lg:col-span-2">
+          <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+          <input id="searchInput" type="text" oninput="renderDashboard()" placeholder="Search employee ID / name..." class="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white" />
+        </div>
+
+        <select id="deptFilter" onchange="renderDashboard()" class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
+          <option value="ALL">All Departments</option>
+        </select>
+
+        <select id="desigFilter" onchange="renderDashboard()" class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
+          <option value="ALL">All Designations</option>
+        </select>
+
+        <select id="dateFilter" onchange="renderDashboard()" class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
+          <option value="ALL">All Dates (Month View)</option>
+        </select>
+      </div>
+
+      <!-- Status / Loading -->
+      <div id="statusBox" class="hidden bg-amber-50 border border-amber-200 text-amber-800 rounded-2xl p-4 text-sm"></div>
+      <div id="loadingBox" class="bg-white rounded-2xl border border-slate-200 p-12 text-center shadow-sm">
+        <i class="fa-solid fa-circle-notch spinning text-3xl text-blue-600 mb-3"></i>
+        <p class="text-slate-600 font-medium">Google Sheet se live attendance data load ho raha hai...</p>
+      </div>
+
+      <!-- Dashboard Content (Hidden until loaded) -->
+      <div id="dashboardContent" class="hidden space-y-6">
+
+        <!-- Top Summary KPIs -->
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+            <p class="text-[11px] font-semibold text-slate-400 uppercase">Staff Count</p>
+            <p id="kpiStaff" class="text-2xl font-bold text-slate-800 mt-1">0</p>
+          </div>
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+            <p class="text-[11px] font-semibold text-slate-400 uppercase">Total Present</p>
+            <p id="kpiPresent" class="text-2xl font-bold text-emerald-600 mt-1">0</p>
+          </div>
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+            <p class="text-[11px] font-semibold text-slate-400 uppercase">Absent</p>
+            <p id="kpiAbsent" class="text-2xl font-bold text-rose-600 mt-1">0</p>
+          </div>
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+            <p class="text-[11px] font-semibold text-slate-400 uppercase">Weekoff (WO)</p>
+            <p id="kpiWO" class="text-2xl font-bold text-slate-700 mt-1">0</p>
+          </div>
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+            <p class="text-[11px] font-semibold text-slate-400 uppercase">Leave (L)</p>
+            <p id="kpiLeave" class="text-2xl font-bold text-sky-600 mt-1">0</p>
+          </div>
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+            <p class="text-[11px] font-semibold text-slate-400 uppercase">Holiday (H)</p>
+            <p id="kpiHoliday" class="text-2xl font-bold text-indigo-600 mt-1">0</p>
+          </div>
+        </div>
+
+        <!-- Charts Row -->
+        <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+            <div class="flex items-center justify-between mb-3">
+              <div>
+                <h2 class="text-base font-bold text-slate-800">Department & Designation Chart</h2>
+                <p id="chart1Subtitle" class="text-xs text-slate-500">Present, Absent & Weekoff distribution</p>
+              </div>
+              <span class="text-xs font-medium bg-slate-100 text-slate-600 px-2.5 py-1 rounded-lg">Bar View</span>
+            </div>
+            <div class="h-72">
+              <canvas id="deptRoleChart"></canvas>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+            <div class="flex items-center justify-between mb-3">
+              <div>
+                <h2 class="text-base font-bold text-slate-800">Daily Attendance Trend (26–25)</h2>
+                <p class="text-xs text-slate-500">Date-wise Total Present vs Absent across selected filter</p>
+              </div>
+              <span class="text-xs font-medium bg-slate-100 text-slate-600 px-2.5 py-1 rounded-lg">Trend</span>
+            </div>
+            <div class="h-72">
+              <canvas id="dailyTrendChart"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Department & Designation Summary Table (Date-wise or Month-wise) -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 id="groupTableTitle" class="text-base font-bold text-slate-800">Department & Designation Summary</h2>
+              <p id="groupTableSub" class="text-xs text-slate-500">Month-wise breakdown by Department & Designation (e.g., B2C Pickers)</p>
+            </div>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left">
+              <thead class="bg-slate-800 text-white text-xs uppercase tracking-wider">
+                <tr>
+                  <th class="px-4 py-3">Department</th>
+                  <th class="px-4 py-3">Designation</th>
+                  <th class="px-3 py-3 text-center">Staff</th>
+                  <th class="px-3 py-3 text-center">Total Present</th>
+                  <th class="px-2 py-3 text-center">P</th>
+                  <th class="px-2 py-3 text-center">N</th>
+                  <th class="px-2 py-3 text-center">HD</th>
+                  <th class="px-2 py-3 text-center">HN</th>
+                  <th class="px-2 py-3 text-center">HP</th>
+                  <th class="px-2 py-3 text-center">NHP</th>
+                  <th class="px-2 py-3 text-center">L</th>
+                  <th class="px-2 py-3 text-center">H</th>
+                  <th class="px-2 py-3 text-center">WO</th>
+                  <th class="px-3 py-3 text-center">Absent</th>
+                </tr>
+              </thead>
+              <tbody id="groupTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Employee-wise Detailed Table -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base font-bold text-slate-800">Employee-wise Attendance</h2>
+              <p class="text-xs text-slate-500">Individual shift count, weekoff (max 4 blanks) & absent calculation</p>
+            </div>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left">
+              <thead class="bg-slate-900 text-white text-xs uppercase tracking-wider">
+                <tr>
+                  <th class="px-4 py-3">Employee</th>
+                  <th class="px-3 py-3">Department</th>
+                  <th class="px-3 py-3">Designation</th>
+                  <th class="px-3 py-3 text-center">Total Present</th>
+                  <th class="px-2 py-3 text-center">P</th>
+                  <th class="px-2 py-3 text-center">N</th>
+                  <th class="px-2 py-3 text-center">HD</th>
+                  <th class="px-2 py-3 text-center">HN</th>
+                  <th class="px-2 py-3 text-center">HP</th>
+                  <th class="px-2 py-3 text-center">NHP</th>
+                  <th class="px-2 py-3 text-center">L</th>
+                  <th class="px-2 py-3 text-center">H</th>
+                  <th class="px-2 py-3 text-center">WO</th>
+                  <th class="px-3 py-3 text-center">Absent</th>
+                </tr>
+              </thead>
+              <tbody id="empTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+      </div>
+    </main>
+  </div>
 
   <script>
-    // Aapka Published Google Sheet CSV URL (pubhtml se pub?output=csv)
     const SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRFoCW6qj1J85c8Z1sOSJqvexKtECuM1UMEANVIFQ1yVJRvGixR5VNh4VT66O23pi7p8y2sLc543337/pub?output=csv";
 
     const MONTH_NAMES = ["January","February","March","April","May","June","July","August","September","October","November","December"];
@@ -105,14 +275,29 @@
       may:4, jun:5, june:5, jul:6, july:6, aug:7, august:7,
       sep:8, sept:8, september:8, oct:9, october:9, nov:10, november:10, dec:11, december:11
     };
+    const PRESENT_CODES = new Set(["P", "N", "HD", "HN", "HP", "NHP"]);
 
-    let groupedMonths = []; // [{ key, label, sortVal, isCurrent, dates, employees }]
+    let monthsData = [];
+    let selectedMonthKey = null;
+    let deptRoleChartInstance = null;
+    let dailyTrendChartInstance = null;
+
+    function toggleSidebar(show) {
+      const sb = document.getElementById("sidebar");
+      const bd = document.getElementById("sidebarBackdrop");
+      if (show) {
+        sb.classList.remove("-translate-x-full");
+        bd.classList.remove("hidden");
+      } else {
+        sb.classList.add("-translate-x-full");
+        bd.classList.add("hidden");
+      }
+    }
 
     function getCurrentCycleKey() {
       const now = new Date();
       let m = now.getMonth();
       let y = now.getFullYear();
-      // Agar aaj 26 ya uske baad hai to agle month ka cycle chal raha hai
       if (now.getDate() >= 26) {
         m += 1;
         if (m > 11) { m = 0; y += 1; }
@@ -120,18 +305,14 @@
       return `${y}-${String(m).padStart(2, '0')}`;
     }
 
-    // Header cell se Date parse karne ka smart function
     function parseHeaderDate(str) {
       if (!str) return null;
       const clean = String(str).trim();
-      // Match patterns like "26 Mar", "26-Mar-2026", "26/03/2026", "2026-03-26", "Mar 26"
       let m;
 
-      // YYYY-MM-DD
       m = clean.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})$/);
       if (m) return new Date(+m[1], +m[2] - 1, +m[3]);
 
-      // DD-MM-YYYY or DD/MM/YYYY
       m = clean.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{2,4})$/);
       if (m) {
         let y = +m[3];
@@ -139,7 +320,6 @@
         return new Date(y, +m[2] - 1, +m[1]);
       }
 
-      // DD Mon (optional YYYY)
       m = clean.match(/^(\d{1,2})[\s\-\/]+([A-Za-z]+)(?:[\s\-\/,]+(\d{2,4}))?/);
       if (m && SHORT_MONTHS[m[2].toLowerCase()] !== undefined) {
         let y = m[3] ? +m[3] : new Date().getFullYear();
@@ -147,7 +327,6 @@
         return new Date(y, SHORT_MONTHS[m[2].toLowerCase()], +m[1]);
       }
 
-      // Mon DD (optional YYYY)
       m = clean.match(/^([A-Za-z]+)[\s\-\/]+(\d{1,2})(?:[\s\-\/,]+(\d{2,4}))?/);
       if (m && SHORT_MONTHS[m[1].toLowerCase()] !== undefined) {
         let y = m[3] ? +m[3] : new Date().getFullYear();
@@ -158,7 +337,6 @@
       return null;
     }
 
-    // 26 Mar - 25 Apr => April Cycle
     function getCycleInfo(dateObj) {
       let m = dateObj.getMonth();
       let y = dateObj.getFullYear();
@@ -179,19 +357,15 @@
 
     async function loadData(isManual = false) {
       const icon = document.getElementById("refreshIcon");
-      const loading = document.getElementById("loadingBox");
       const statusBox = document.getElementById("statusBox");
       statusBox.classList.add("hidden");
       icon.classList.add("spinning");
-      if (!isManual) loading.classList.remove("hidden");
 
       try {
-        // Cache-busting timestamp taaki Google Sheet ka latest data mile
         const url = `${SHEET_CSV_URL}&t=${Date.now()}`;
         const res = await fetch(url);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const csvText = await res.text();
-
         const parsed = Papa.parse(csvText, { skipEmptyLines: false });
         const rows = parsed.data;
         if (!rows || rows.length < 2) throw new Error("Sheet empty hai ya format galat hai.");
@@ -202,15 +376,14 @@
         document.getElementById("lastUpdated").textContent =
           `Updated: ${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
       } catch (err) {
-        showStatus("Data load karne mein dikkat aayi: " + err.message + ". Ensure karein ki Google Sheet 'Published to Web' (CSV) mein hai.");
+        showStatus("Data load karne mein dikkat aayi: " + err.message);
       } finally {
         icon.classList.remove("spinning");
-        loading.classList.add("hidden");
+        document.getElementById("loadingBox").classList.add("hidden");
       }
     }
 
     function processSheet(rows) {
-      // Find header row with maximum valid dates
       let headerRowIdx = 0;
       let bestDateCount = 0;
       for (let r = 0; r < Math.min(rows.length, 10); r++) {
@@ -225,69 +398,79 @@
       }
 
       const header = rows[headerRowIdx];
-      // Find Employee Name column
-      let nameCol = header.findIndex(h => /name|employee|emp/i.test(String(h || "")));
+      let nameCol = header.findIndex(h => /name|employee|emp|id/i.test(String(h || "")));
       if (nameCol === -1) nameCol = 0;
 
-      // Group date columns by 26th-25th monthly cycle
+      let deptCol = header.findIndex(h => /dept|department|process|zone|bu/i.test(String(h || "")));
+      let desigCol = header.findIndex(h => /desig|designation|role|post|profile|title/i.test(String(h || "")));
+
+      // Fallback if sheet has standard columns like Name, Dept, Designation before dates
+      const firstDateCol = header.findIndex((_, idx) => idx !== nameCol && parseHeaderDate(header[idx]));
+      if (deptCol === -1 && firstDateCol > nameCol + 1) deptCol = nameCol + 1;
+      if (desigCol === -1 && firstDateCol > (deptCol > -1 ? deptCol + 1 : nameCol + 1)) {
+        desigCol = (deptCol > -1 ? deptCol : nameCol) + 1;
+      }
+
       const cycleMap = new Map();
       for (let c = 0; c < header.length; c++) {
-        if (c === nameCol) continue;
+        if (c === nameCol || c === deptCol || c === desigCol) continue;
         const d = parseHeaderDate(header[c]);
         if (!d) continue;
         const info = getCycleInfo(d);
         if (!cycleMap.has(info.key)) {
           cycleMap.set(info.key, { ...info, dateCols: [] });
         }
-        cycleMap.get(info.key).dateCols.push({ colIdx: c, dateLabel: String(header[c]).trim(), dateObj: d });
+        cycleMap.get(info.key).dateCols.push({
+          colIdx: c,
+          dateLabel: String(header[c]).trim(),
+          dateObj: d
+        });
       }
 
       if (cycleMap.size === 0) {
-        showStatus("Header row mein koi date column (jaise 26 Mar, 27-03-2026) nahi mili.");
-        groupedMonths = [];
-        renderAll();
+        showStatus("Header row mein koi date column nahi mili.");
         return;
       }
 
       const currentCycleKey = getCurrentCycleKey();
-      const monthsArr = Array.from(cycleMap.values()).sort((a, b) => b.sortVal - a.sortVal);
-
-      // Parse employees for each month
+      const sortedMonths = Array.from(cycleMap.values()).sort((a, b) => b.sortVal - a.sortVal);
       const dataRows = rows.slice(headerRowIdx + 1);
-      groupedMonths = monthsArr.map(month => {
+
+      monthsData = sortedMonths.map(month => {
         const employees = [];
         for (const row of dataRows) {
           const empName = String(row[nameCol] || "").trim();
           if (!empName || /^total$/i.test(empName)) continue;
 
+          const dept = deptCol > -1 ? (String(row[deptCol] || "").trim() || "General") : "General";
+          const desig = desigCol > -1 ? (String(row[desigCol] || "").trim() || "Staff") : "Staff";
+
+          const dailyMap = {};
           const stats = {
             name: empName,
+            dept,
+            desig,
             P: 0, N: 0, HD: 0, HN: 0, HP: 0, NHP: 0,
             L: 0, H: 0, blanks: 0,
-            totalPresent: 0, weekOff: 0, absent: 0
+            totalPresent: 0, weekOff: 0, absent: 0,
+            dailyMap
           };
 
           for (const dc of month.dateCols) {
-            const rawVal = String(row[dc.colIdx] || "").trim().toUpperCase();
-            if (!rawVal) {
-              stats.blanks++;
-            } else if (rawVal === "P") { stats.P++; }
-            else if (rawVal === "N") { stats.N++; }
-            else if (rawVal === "HD") { stats.HD++; }
-            else if (rawVal === "HN") { stats.HN++; }
-            else if (rawVal === "HP") { stats.HP++; }
-            else if (rawVal === "NHP") { stats.NHP++; }
-            else if (rawVal === "L") { stats.L++; }
-            else if (rawVal === "H") { stats.H++; }
-            else {
-              // Unknown text treated conservatively or ignored
-            }
+            const code = String(row[dc.colIdx] || "").trim().toUpperCase();
+            dailyMap[dc.dateLabel] = code;
+            if (!code) stats.blanks++;
+            else if (code === "P") stats.P++;
+            else if (code === "N") stats.N++;
+            else if (code === "HD") stats.HD++;
+            else if (code === "HN") stats.HN++;
+            else if (code === "HP") stats.HP++;
+            else if (code === "NHP") stats.NHP++;
+            else if (code === "L") stats.L++;
+            else if (code === "H") stats.H++;
           }
 
-          // Total Present = P + N + HN + HD + NHP + HP
           stats.totalPresent = stats.P + stats.N + stats.HD + stats.HN + stats.HP + stats.NHP;
-
-          // Blank rule: max 4 weekoff per month; anything above 4 is Absent
           stats.weekOff = Math.min(stats.blanks, 4);
           stats.absent = Math.max(0, stats.blanks - 4);
 
@@ -301,157 +484,308 @@
         };
       });
 
-      // Fallback: agar current calendar month sheet mein nahi hai toh latest month ko default open rakho
-      if (!groupedMonths.some(m => m.isCurrent) && groupedMonths.length > 0) {
-        groupedMonths[0].isCurrent = true;
+      if (!selectedMonthKey || !monthsData.some(m => m.key === selectedMonthKey)) {
+        const curr = monthsData.find(m => m.isCurrent);
+        selectedMonthKey = curr ? curr.key : monthsData[0].key;
       }
 
-      renderAll();
+      renderSidebar();
+      populateFiltersForMonth();
+      renderDashboard();
+      document.getElementById("dashboardContent").classList.remove("hidden");
     }
 
-    function renderAll() {
-      const container = document.getElementById("monthsContainer");
-      const query = document.getElementById("searchInput").value.trim().toLowerCase();
+    function renderSidebar() {
+      const nav = document.getElementById("monthNavList");
+      document.getElementById("monthCountBadge").textContent = monthsData.length;
 
-      if (groupedMonths.length === 0) {
-        container.innerHTML = "";
-        return;
-      }
-
-      container.innerHTML = groupedMonths.map((month, idx) => {
-        const filtered = month.employees.filter(e => e.name.toLowerCase().includes(query));
-        const sumPresent = filtered.reduce((a, b) => a + b.totalPresent, 0);
-        const sumAbsent = filtered.reduce((a, b) => a + b.absent, 0);
-        const sumWO = filtered.reduce((a, b) => a + b.weekOff, 0);
-        const sumHol = filtered.reduce((a, b) => a + b.H, 0);
-        const sumLeave = filtered.reduce((a, b) => a + b.L, 0);
-
-        const openClass = month.isCurrent ? "open" : "";
-        const badgeText = month.isCurrent
-          ? `<span class="text-[11px] bg-emerald-100 text-emerald-700 font-semibold px-2.5 py-0.5 rounded-full">Current Month</span>`
-          : `<span class="text-[11px] bg-slate-100 text-slate-600 font-medium px-2.5 py-0.5 rounded-full">${filtered.length} Staff</span>`;
-
-        const rowsHtml = filtered.length === 0
-          ? `<tr><td colspan="12" class="text-center py-6 text-slate-400">No employee found.</td></tr>`
-          : filtered.map((e, i) => `
-            <tr class="${i % 2 === 0 ? 'bg-white' : 'bg-slate-50/70'} hover:bg-indigo-50/50 transition border-b border-slate-100">
-              <td class="px-4 py-3 font-semibold text-slate-800 whitespace-nowrap">${escapeHtml(e.name)}</td>
-              <td class="px-3 py-3 text-center"><span class="badge bg-emerald-600 text-white">${e.totalPresent}</span></td>
-              <td class="px-2 py-3 text-center text-emerald-700 font-medium">${e.P}</td>
-              <td class="px-2 py-3 text-center text-indigo-700 font-medium">${e.N}</td>
-              <td class="px-2 py-3 text-center text-amber-700 font-medium">${e.HD}</td>
-              <td class="px-2 py-3 text-center text-purple-700 font-medium">${e.HN}</td>
-              <td class="px-2 py-3 text-center text-teal-700 font-medium">${e.HP}</td>
-              <td class="px-2 py-3 text-center text-cyan-700 font-medium">${e.NHP}</td>
-              <td class="px-2 py-3 text-center text-sky-700 font-medium">${e.L}</td>
-              <td class="px-2 py-3 text-center text-slate-600 font-medium">${e.H}</td>
-              <td class="px-2 py-3 text-center"><span class="badge bg-slate-200 text-slate-700">${e.weekOff}</span></td>
-              <td class="px-3 py-3 text-center"><span class="badge ${e.absent > 0 ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-400'}">${e.absent}</span></td>
-            </tr>
-          `).join("");
-
+      nav.innerHTML = monthsData.map(m => {
+        const active = m.key === selectedMonthKey;
         return `
-          <div class="accordion-item ${openClass} bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden" id="month-${idx}">
-            <!-- Header Button -->
-            <button onclick="toggleMonth(${idx})" class="w-full px-5 py-4 flex flex-wrap items-center justify-between gap-3 hover:bg-slate-50 transition cursor-pointer text-left">
-              <div class="flex items-center gap-3">
-                <div class="w-9 h-9 rounded-lg ${month.isCurrent ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'} flex items-center justify-center">
-                  <i class="fa-regular fa-calendar"></i>
-                </div>
-                <div>
-                  <div class="flex items-center gap-2">
-                    <h2 class="text-base font-bold text-slate-800">${month.label}</h2>
-                    ${badgeText}
-                  </div>
-                  <p class="text-xs text-slate-400">${month.dateCols.length} days tracked</p>
-                </div>
-              </div>
-
-              <div class="flex items-center gap-4">
-                <div class="hidden md:flex items-center gap-3 text-xs font-medium text-slate-600">
-                  <span>Present: <b class="text-emerald-600">${sumPresent}</b></span>
-                  <span>WO: <b class="text-slate-700">${sumWO}</b></span>
-                  <span>Absent: <b class="text-rose-600">${sumAbsent}</b></span>
-                </div>
-                <i class="fa-solid fa-chevron-down text-slate-400 chevron"></i>
-              </div>
-            </button>
-
-            <!-- Collapsible Body -->
-            <div class="accordion-content border-t border-slate-100">
-              <div class="p-4 bg-slate-50/60 space-y-4">
-                <!-- KPI Summary Cards -->
-                <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
-                  <div class="bg-white rounded-xl p-3.5 border border-slate-200 shadow-sm">
-                    <p class="text-[11px] font-medium text-slate-400 uppercase">Total Present</p>
-                    <p class="text-2xl font-bold text-emerald-600">${sumPresent}</p>
-                  </div>
-                  <div class="bg-white rounded-xl p-3.5 border border-slate-200 shadow-sm">
-                    <p class="text-[11px] font-medium text-slate-400 uppercase">Absent</p>
-                    <p class="text-2xl font-bold text-rose-600">${sumAbsent}</p>
-                  </div>
-                  <div class="bg-white rounded-xl p-3.5 border border-slate-200 shadow-sm">
-                    <p class="text-[11px] font-medium text-slate-400 uppercase">Weekoff (WO)</p>
-                    <p class="text-2xl font-bold text-slate-700">${sumWO}</p>
-                  </div>
-                  <div class="bg-white rounded-xl p-3.5 border border-slate-200 shadow-sm">
-                    <p class="text-[11px] font-medium text-slate-400 uppercase">Leave (L)</p>
-                    <p class="text-2xl font-bold text-sky-600">${sumLeave}</p>
-                  </div>
-                  <div class="bg-white rounded-xl p-3.5 border border-slate-200 shadow-sm">
-                    <p class="text-[11px] font-medium text-slate-400 uppercase">Holiday (H)</p>
-                    <p class="text-2xl font-bold text-indigo-600">${sumHol}</p>
-                  </div>
-                </div>
-
-                <!-- Employee Table -->
-                <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
-                  <table class="w-full text-sm text-left">
-                    <thead class="bg-slate-800 text-white text-xs uppercase tracking-wider">
-                      <tr>
-                        <th class="px-4 py-3">Employee</th>
-                        <th class="px-3 py-3 text-center">Total Present</th>
-                        <th class="px-2 py-3 text-center">P</th>
-                        <th class="px-2 py-3 text-center">N</th>
-                        <th class="px-2 py-3 text-center">HD</th>
-                        <th class="px-2 py-3 text-center">HN</th>
-                        <th class="px-2 py-3 text-center">HP</th>
-                        <th class="px-2 py-3 text-center">NHP</th>
-                        <th class="px-2 py-3 text-center">L</th>
-                        <th class="px-2 py-3 text-center">H</th>
-                        <th class="px-2 py-3 text-center">WO</th>
-                        <th class="px-3 py-3 text-center">Absent</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      ${rowsHtml}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
-          </div>
+          <button onclick="selectMonth('${m.key}')" class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition cursor-pointer ${
+            active
+              ? 'bg-blue-600 text-white shadow-md shadow-blue-600/20'
+              : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+          }">
+            <span class="flex items-center gap-2.5">
+              <i class="fa-regular fa-calendar text-xs ${active ? 'text-white' : 'text-slate-400'}"></i>
+              <span>${m.label}</span>
+            </span>
+            ${m.isCurrent ? `<span class="text-[10px] px-2 py-0.5 rounded-full ${active ? 'bg-white/20 text-white' : 'bg-emerald-500/20 text-emerald-300'}">Current</span>` : ''}
+          </button>
         `;
       }).join("");
     }
 
-    function toggleMonth(idx) {
-      const el = document.getElementById(`month-${idx}`);
-      if (el) el.classList.toggle("open");
+    function selectMonth(key) {
+      selectedMonthKey = key;
+      document.getElementById("dateFilter").value = "ALL";
+      renderSidebar();
+      populateFiltersForMonth();
+      renderDashboard();
+      toggleSidebar(false);
     }
 
-    function expandAll(shouldOpen) {
-      document.querySelectorAll(".accordion-item").forEach(el => {
-        if (shouldOpen) el.classList.add("open");
-        else el.classList.remove("open");
+    function populateFiltersForMonth() {
+      const month = monthsData.find(m => m.key === selectedMonthKey);
+      if (!month) return;
+
+      const depts = Array.from(new Set(month.employees.map(e => e.dept))).sort();
+      const desigs = Array.from(new Set(month.employees.map(e => e.desig))).sort();
+
+      const deptSel = document.getElementById("deptFilter");
+      const prevDept = deptSel.value;
+      deptSel.innerHTML = `<option value="ALL">All Departments</option>` +
+        depts.map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join("");
+      if (depts.includes(prevDept)) deptSel.value = prevDept;
+
+      const desigSel = document.getElementById("desigFilter");
+      const prevDesig = desigSel.value;
+      desigSel.innerHTML = `<option value="ALL">All Designations</option>` +
+        desigs.map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join("");
+      if (desigs.includes(prevDesig)) desigSel.value = prevDesig;
+
+      const dateSel = document.getElementById("dateFilter");
+      const prevDate = dateSel.value;
+      dateSel.innerHTML = `<option value="ALL">All Dates (Month View)</option>` +
+        month.dateCols.map(dc => `<option value="${escapeHtml(dc.dateLabel)}">${escapeHtml(dc.dateLabel)}</option>`).join("");
+      if (month.dateCols.some(dc => dc.dateLabel === prevDate)) dateSel.value = prevDate;
+    }
+
+    function renderDashboard() {
+      const month = monthsData.find(m => m.key === selectedMonthKey);
+      if (!month) return;
+
+      const query = document.getElementById("searchInput").value.trim().toLowerCase();
+      const deptVal = document.getElementById("deptFilter").value;
+      const desigVal = document.getElementById("desigFilter").value;
+      const dateVal = document.getElementById("dateFilter").value;
+      const isDateSpecific = dateVal !== "ALL";
+
+      document.getElementById("activeMonthTitle").textContent = month.label;
+      const badge = document.getElementById("activeMonthBadge");
+      if (month.isCurrent) {
+        badge.textContent = "Current Month";
+        badge.classList.remove("hidden");
+      } else {
+        badge.classList.add("hidden");
+      }
+      document.getElementById("activeMonthSub").textContent = isDateSpecific
+        ? `Date-wise snapshot for ${dateVal} (${month.dateCols.length} days in cycle)`
+        : `26–25 cycle summary • ${month.dateCols.length} days tracked`;
+
+      const filteredEmps = month.employees.filter(e => {
+        if (query && !e.name.toLowerCase().includes(query) && !e.dept.toLowerCase().includes(query) && !e.desig.toLowerCase().includes(query)) return false;
+        if (deptVal !== "ALL" && e.dept !== deptVal) return false;
+        if (desigVal !== "ALL" && e.desig !== desigVal) return false;
+        return true;
+      });
+
+      // Compute employee metrics either for single date or full month
+      const empRows = filteredEmps.map(e => {
+        if (!isDateSpecific) {
+          return { ...e };
+        }
+        const code = e.dailyMap[dateVal] || "";
+        const P = code === "P" ? 1 : 0;
+        const N = code === "N" ? 1 : 0;
+        const HD = code === "HD" ? 1 : 0;
+        const HN = code === "HN" ? 1 : 0;
+        const HP = code === "HP" ? 1 : 0;
+        const NHP = code === "NHP" ? 1 : 0;
+        const L = code === "L" ? 1 : 0;
+        const H = code === "H" ? 1 : 0;
+        const isBlank = !code;
+        const totalPresent = P + N + HD + HN + HP + NHP;
+        // On a specific date: blank is shown as Absent/WO indicator (1 blank = 1 absent if not present/L/H)
+        const absent = isBlank ? 1 : 0;
+        return {
+          ...e,
+          P, N, HD, HN, HP, NHP, L, H,
+          totalPresent,
+          weekOff: 0,
+          absent,
+          rawCode: code || "BLANK"
+        };
+      });
+
+      // Top KPIs
+      const totPresent = empRows.reduce((a, b) => a + b.totalPresent, 0);
+      const totAbsent = empRows.reduce((a, b) => a + b.absent, 0);
+      const totWO = empRows.reduce((a, b) => a + b.weekOff, 0);
+      const totLeave = empRows.reduce((a, b) => a + b.L, 0);
+      const totHoliday = empRows.reduce((a, b) => a + b.H, 0);
+
+      document.getElementById("kpiStaff").textContent = empRows.length;
+      document.getElementById("kpiPresent").textContent = totPresent;
+      document.getElementById("kpiAbsent").textContent = totAbsent;
+      document.getElementById("kpiWO").textContent = totWO;
+      document.getElementById("kpiLeave").textContent = totLeave;
+      document.getElementById("kpiHoliday").textContent = totHoliday;
+
+      // Group by Department + Designation
+      const groupMap = new Map();
+      for (const r of empRows) {
+        const gKey = `${r.dept}|||${r.desig}`;
+        if (!groupMap.has(gKey)) {
+          groupMap.set(gKey, {
+            dept: r.dept,
+            desig: r.desig,
+            staff: 0,
+            totalPresent: 0,
+            P: 0, N: 0, HD: 0, HN: 0, HP: 0, NHP: 0,
+            L: 0, H: 0, weekOff: 0, absent: 0
+          });
+        }
+        const g = groupMap.get(gKey);
+        g.staff++;
+        g.totalPresent += r.totalPresent;
+        g.P += r.P; g.N += r.N; g.HD += r.HD; g.HN += r.HN; g.HP += r.HP; g.NHP += r.NHP;
+        g.L += r.L; g.H += r.H; g.weekOff += r.weekOff; g.absent += r.absent;
+      }
+
+      const groups = Array.from(groupMap.values()).sort((a, b) => b.totalPresent - a.totalPresent);
+
+      document.getElementById("groupTableTitle").textContent = isDateSpecific
+        ? `Department & Designation Summary (${dateVal})`
+        : `Department & Designation Summary (${month.label})`;
+      document.getElementById("groupTableSub").textContent = isDateSpecific
+        ? `Date-wise count on ${dateVal} grouped by Department & Designation`
+        : `Month-wise count grouped by Department & Designation (e.g., B2C Pickers)`;
+
+      document.getElementById("groupTableBody").innerHTML = groups.length === 0
+        ? `<tr><td colspan="14" class="text-center py-6 text-slate-400">No matching records.</td></tr>`
+        : groups.map((g, i) => `
+          <tr class="${i % 2 === 0 ? 'bg-white' : 'bg-slate-50/70'} hover:bg-blue-50/50 border-b border-slate-100">
+            <td class="px-4 py-3 font-semibold text-slate-800 whitespace-nowrap">${escapeHtml(g.dept)}</td>
+            <td class="px-4 py-3 font-medium text-blue-700 whitespace-nowrap">${escapeHtml(g.desig)}</td>
+            <td class="px-3 py-3 text-center font-semibold text-slate-700">${g.staff}</td>
+            <td class="px-3 py-3 text-center"><span class="badge bg-emerald-600 text-white">${g.totalPresent}</span></td>
+            <td class="px-2 py-3 text-center text-emerald-700 font-medium">${g.P}</td>
+            <td class="px-2 py-3 text-center text-indigo-700 font-medium">${g.N}</td>
+            <td class="px-2 py-3 text-center text-amber-700 font-medium">${g.HD}</td>
+            <td class="px-2 py-3 text-center text-purple-700 font-medium">${g.HN}</td>
+            <td class="px-2 py-3 text-center text-teal-700 font-medium">${g.HP}</td>
+            <td class="px-2 py-3 text-center text-cyan-700 font-medium">${g.NHP}</td>
+            <td class="px-2 py-3 text-center text-sky-700 font-medium">${g.L}</td>
+            <td class="px-2 py-3 text-center text-slate-600 font-medium">${g.H}</td>
+            <td class="px-2 py-3 text-center"><span class="badge bg-slate-200 text-slate-700">${g.weekOff}</span></td>
+            <td class="px-3 py-3 text-center"><span class="badge ${g.absent > 0 ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-400'}">${g.absent}</span></td>
+          </tr>
+        `).join("");
+
+      document.getElementById("empTableBody").innerHTML = empRows.length === 0
+        ? `<tr><td colspan="14" class="text-center py-6 text-slate-400">No employees found.</td></tr>`
+        : empRows.map((e, i) => `
+          <tr class="${i % 2 === 0 ? 'bg-white' : 'bg-slate-50/70'} hover:bg-blue-50/50 border-b border-slate-100">
+            <td class="px-4 py-3 font-semibold text-slate-800 whitespace-nowrap">${escapeHtml(e.name)}</td>
+            <td class="px-3 py-3 text-slate-600 whitespace-nowrap">${escapeHtml(e.dept)}</td>
+            <td class="px-3 py-3 text-slate-600 whitespace-nowrap">${escapeHtml(e.desig)}</td>
+            <td class="px-3 py-3 text-center"><span class="badge bg-emerald-600 text-white">${e.totalPresent}</span></td>
+            <td class="px-2 py-3 text-center text-emerald-700 font-medium">${e.P}</td>
+            <td class="px-2 py-3 text-center text-indigo-700 font-medium">${e.N}</td>
+            <td class="px-2 py-3 text-center text-amber-700 font-medium">${e.HD}</td>
+            <td class="px-2 py-3 text-center text-purple-700 font-medium">${e.HN}</td>
+            <td class="px-2 py-3 text-center text-teal-700 font-medium">${e.HP}</td>
+            <td class="px-2 py-3 text-center text-cyan-700 font-medium">${e.NHP}</td>
+            <td class="px-2 py-3 text-center text-sky-700 font-medium">${e.L}</td>
+            <td class="px-2 py-3 text-center text-slate-600 font-medium">${e.H}</td>
+            <td class="px-2 py-3 text-center"><span class="badge bg-slate-200 text-slate-700">${e.weekOff}</span></td>
+            <td class="px-3 py-3 text-center"><span class="badge ${e.absent > 0 ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-400'}">${e.absent}</span></td>
+          </tr>
+        `).join("");
+
+      renderCharts(month, filteredEmps, groups, isDateSpecific, dateVal);
+    }
+
+    function renderCharts(month, filteredEmps, groups, isDateSpecific, dateVal) {
+      // 1. Department + Designation Chart
+      const labels = groups.map(g => `${g.dept} • ${g.desig}`);
+      const presentData = groups.map(g => g.totalPresent);
+      const absentData = groups.map(g => g.absent);
+      const woData = groups.map(g => g.weekOff);
+
+      document.getElementById("chart1Subtitle").textContent = isDateSpecific
+        ? `Breakdown on ${dateVal}`
+        : `Monthly breakdown (${month.label})`;
+
+      if (deptRoleChartInstance) deptRoleChartInstance.destroy();
+      const ctx1 = document.getElementById("deptRoleChart").getContext("2d");
+      deptRoleChartInstance = new Chart(ctx1, {
+        type: "bar",
+        data: {
+          labels,
+          datasets: [
+            { label: "Total Present", data: presentData, backgroundColor: "#10b981", borderRadius: 6 },
+            { label: "Absent", data: absentData, backgroundColor: "#f43f5e", borderRadius: 6 },
+            { label: "Weekoff (WO)", data: woData, backgroundColor: "#64748b", borderRadius: 6 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: "top" } },
+          scales: { x: { grid: { display: false } }, y: { beginAtZero: true } }
+        }
+      });
+
+      // 2. Daily Trend Chart across month's dates
+      const dateLabels = month.dateCols.map(dc => dc.dateLabel);
+      const dailyPresent = dateLabels.map(dLbl => {
+        let p = 0;
+        for (const emp of filteredEmps) {
+          const code = emp.dailyMap[dLbl] || "";
+          if (PRESENT_CODES.has(code)) p++;
+        }
+        return p;
+      });
+      const dailyNonPresent = dateLabels.map(dLbl => {
+        let np = 0;
+        for (const emp of filteredEmps) {
+          const code = emp.dailyMap[dLbl] || "";
+          if (!PRESENT_CODES.has(code) && code !== "L" && code !== "H") np++;
+        }
+        return np;
+      });
+
+      if (dailyTrendChartInstance) dailyTrendChartInstance.destroy();
+      const ctx2 = document.getElementById("dailyTrendChart").getContext("2d");
+      dailyTrendChartInstance = new Chart(ctx2, {
+        type: "line",
+        data: {
+          labels: dateLabels,
+          datasets: [
+            {
+              label: "Present",
+              data: dailyPresent,
+              borderColor: "#2563eb",
+              backgroundColor: "rgba(37, 99, 235, 0.12)",
+              fill: true,
+              tension: 0.35
+            },
+            {
+              label: "Blank / Absent-WO",
+              data: dailyNonPresent,
+              borderColor: "#f43f5e",
+              backgroundColor: "rgba(244, 63, 94, 0.08)",
+              fill: true,
+              tension: 0.35
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: "top" } },
+          scales: { x: { grid: { display: false } }, y: { beginAtZero: true } }
+        }
       });
     }
 
     function escapeHtml(str) {
-      return str.replace(/[&<>"']/g, m => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[m]));
+      return String(str).replace(/[&<>"']/g, m => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[m]));
     }
 
-    // Initial load
     loadData();
   </script>
 </body>
