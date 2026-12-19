@@ -196,11 +196,11 @@
           </div>
         </div>
 
-        <!-- Pivot-Style Drill-Down Panel (Shown on clicking any count) -->
+        <!-- Pivot-Style Drill-Down Panel -->
         <div id="drillDownPanel" class="hidden bg-white rounded-2xl border-2 border-blue-200 shadow-md overflow-hidden">
           <div class="px-5 py-4 bg-blue-50/70 border-b border-blue-100 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <div class="flex items-center gap-2">
+              <div class="flex items-center gap-2 flex-wrap">
                 <i class="fa-solid fa-table-list text-blue-600"></i>
                 <h2 id="drillDownTitle" class="text-base font-bold text-slate-900">Pivot Drill-Down Details</h2>
                 <span id="drillDownCountBadge" class="text-xs font-bold bg-blue-600 text-white px-2.5 py-0.5 rounded-full">0</span>
@@ -334,7 +334,7 @@
     let latestDrillDownTitle = "Pivot_DrillDown";
     let currentSummaryRowsForDrill = [];
     let currentDetailColsForDrill = [];
-    let activeDrillSelection = null; // { dept, bucket }
+    let activeDrillSelection = null;
     let activeCircularChartInstance = null;
     let dailyTrendChartInstance = null;
 
@@ -730,8 +730,7 @@
 
       function computeEmpRow(e) {
         if (!isDateSpecific) {
-          const code = "MONTH";
-          return { ...e, dayCode: code, isEligibleForDate: true };
+          return { ...e, dayCode: "MONTH", isEligibleForDate: true };
         }
         const cell = e.dailyMap[dateVal];
         if (!cell || !cell.afterDoj || !cell.isPastOrToday) {
@@ -752,18 +751,10 @@
         const H = code === "H" ? 1 : 0;
         const totalPresent = P + N + HD + HN + HP + NHP;
 
-        let weekOff = 0;
-        let absent = 0;
-        if (!code) {
-          if (e.blanks <= 4) {
-            weekOff = 1;
-            absent = 0;
-          } else {
-            const woRatio = e.blanks > 0 ? e.weekOff / e.blanks : 0;
-            weekOff = Number(woRatio.toFixed(2));
-            absent = Number((1 - woRatio).toFixed(2));
-          }
-        }
+        // Clean 1:1 per-day blank count so Table, Chart & Drill-Down always match
+        const weekOff = 0;
+        const absent = !code ? 1 : 0;
+
         return { ...e, dayCode: code || "BLANK", P, N, HD, HN, HP, NHP, L, H, totalPresent, weekOff, absent, isEligibleForDate: true };
       }
 
@@ -777,7 +768,6 @@
       currentSummaryRowsForDrill = summaryRows;
       currentDetailColsForDrill = detailCols;
 
-      // Fixed 8-Department Active MP Table
       const fixedDeptStats = new Map();
       for (const dName of TARGET_DEPTS) {
         fixedDeptStats.set(dName, { dept: dName, mp: 0, present: 0, absentWo: 0, leave: 0 });
@@ -844,7 +834,6 @@
         openDrillDown(activeDrillSelection.dept, activeDrillSelection.bucket, false);
       }
 
-      // KPIs
       document.getElementById("kpiStaff").textContent = summaryRows.filter(r => r.isEligibleForDate).length;
       document.getElementById("kpiPresent").textContent = formatNumVal(summaryRows.reduce((a, b) => a + b.totalPresent, 0));
       document.getElementById("kpiAbsent").textContent = formatNumVal(summaryRows.reduce((a, b) => a + b.absent, 0));
@@ -852,7 +841,6 @@
       document.getElementById("kpiLeave").textContent = formatNumVal(summaryRows.reduce((a, b) => a + b.L, 0));
       document.getElementById("kpiHoliday").textContent = formatNumVal(summaryRows.reduce((a, b) => a + b.H, 0));
 
-      // Employee-wise Table
       const headers = [
         ...detailCols.map(dc => dc.label),
         "Total Present", "P", "N", "HD", "HN", "HP", "NHP", "L", "H", "WO", "Absent"
@@ -937,11 +925,19 @@
         return true;
       });
 
+      const matchedSum = formatNumVal(
+        matched.reduce((acc, r) => acc + (
+          bucket === "PRESENT" ? r.totalPresent :
+          bucket === "ABSENT_WO" ? (r.absent + r.weekOff) :
+          bucket === "LEAVE" ? r.L : 1
+        ), 0)
+      );
+
       const deptLabel = dept === "ALL" ? "All Departments" : dept;
       const bLabel = bucketLabels[bucket] || bucket;
 
       document.getElementById("drillDownTitle").textContent = `${deptLabel} — ${bLabel}`;
-      document.getElementById("drillDownCountBadge").textContent = matched.length;
+      document.getElementById("drillDownCountBadge").textContent = `${matched.length} Emp • Sum: ${matchedSum}`;
       document.getElementById("drillDownSub").textContent = isDateSpecific
         ? `Date: ${dateVal} • Pivot drill-down employees`
         : `Month: ${parsedTabCache[selectedTabKey]?.label || ""} • Pivot drill-down employees`;
