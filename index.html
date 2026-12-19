@@ -102,9 +102,9 @@
           <span class="badge bg-cyan-100 text-cyan-700">NHP: Night Hol. Pres.</span>
           <span class="badge bg-sky-100 text-sky-700">L: Leave</span>
           <span class="badge bg-slate-200 text-slate-700">H: Holiday</span>
-          <span class="badge bg-rose-100 text-rose-700">Blank (≤ Today): WO (max 4), rest Absent</span>
+          <span class="badge bg-rose-100 text-rose-700">Blank (DOJ..Cutoff): WO (max 4), rest Absent</span>
         </div>
-        <span class="text-slate-500 font-medium">Active MP Only • Inactive Excluded</span>
+        <span class="text-slate-500 font-medium">Present = P+N+HD+HN+HP+NHP • DOJ & Inactive Cutoff Active</span>
       </div>
 
       <!-- Clickable Date Selector Strip -->
@@ -137,8 +137,8 @@
         </select>
 
         <select id="statusFilter" onchange="renderDashboard()" class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
-          <option value="ACTIVE">Active Only (Default)</option>
-          <option value="ALL">All Status (Incl. Inactive)</option>
+          <option value="ALL">All Status (DOJ/Cutoff Applied)</option>
+          <option value="ACTIVE">Active Only</option>
           <option value="INACTIVE">Inactive Only</option>
         </select>
       </div>
@@ -153,15 +153,15 @@
       <!-- Dashboard Content -->
       <div id="dashboardContent" class="hidden space-y-6">
 
-        <!-- NEW: Active Department Table + Circular Chart -->
+        <!-- Active Department Table + Circular Chart -->
         <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
           <div class="xl:col-span-8 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
             <div class="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 id="activeDeptTitle" class="text-base font-bold text-slate-900">Active Manpower Summary (Department-wise)</h2>
-                <p id="activeDeptSub" class="text-xs text-slate-500">Inactive employees excluded • Past blanks counted as Absent/Weekoff</p>
+                <p id="activeDeptSub" class="text-xs text-slate-500">DOJ ≥ date & Inactive cutoff up to last marked activity • Blanks after cutoff excluded</p>
               </div>
-              <span class="text-xs font-semibold bg-emerald-100 text-emerald-700 px-3 py-1 rounded-full">Active Only</span>
+              <span class="text-xs font-semibold bg-emerald-100 text-emerald-700 px-3 py-1 rounded-full">Active Projection</span>
             </div>
             <div class="overflow-x-auto">
               <table class="w-full text-sm text-left">
@@ -183,7 +183,7 @@
             <div class="flex items-center justify-between mb-2">
               <div>
                 <h2 class="text-base font-bold text-slate-900">Active Circular Breakdown</h2>
-                <p id="circularSub" class="text-xs text-slate-500">Present vs Absent/Weekoff vs Leave</p>
+                <p id="circularSub" class="text-xs text-slate-500">Present (P,N,HD,HN,HP,NHP) vs Absent/WO vs Leave</p>
               </div>
               <span class="text-xs font-medium bg-blue-50 text-blue-700 px-2.5 py-1 rounded-lg">Doughnut</span>
             </div>
@@ -196,7 +196,7 @@
         <!-- Top Summary KPIs -->
         <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
           <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
-            <p class="text-[11px] font-semibold text-slate-400 uppercase">Active MP</p>
+            <p class="text-[11px] font-semibold text-slate-400 uppercase">Staff Count</p>
             <p id="kpiStaff" class="text-2xl font-bold text-slate-800 mt-1">0</p>
           </div>
           <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
@@ -240,7 +240,7 @@
             <div class="flex items-center justify-between mb-3">
               <div>
                 <h2 class="text-base font-bold text-slate-800">Daily Attendance Trend (26–25)</h2>
-                <p class="text-xs text-slate-500">Date-wise Present vs Past Blank cells</p>
+                <p class="text-xs text-slate-500">Date-wise Present vs Eligible Blank cells</p>
               </div>
               <span class="text-xs font-medium bg-slate-100 text-slate-600 px-2.5 py-1 rounded-lg">Trend</span>
             </div>
@@ -339,6 +339,7 @@
       sep:8, sept:8, september:8, oct:9, october:9, nov:10, november:10, dec:11, december:11
     };
     const PRESENT_CODES = new Set(["P", "N", "HD", "HN", "HP", "NHP"]);
+    const ACTIVITY_CODES = new Set(["P", "N", "HD", "HN", "HP", "NHP", "L", "H"]);
 
     let selectedTabKey = SHEET_TABS[0].key;
     let parsedTabCache = {};
@@ -352,6 +353,11 @@
       const lower = clean.toLowerCase();
       const found = TARGET_DEPTS.find(d => d.toLowerCase() === lower);
       return found || clean || "General";
+    }
+
+    function getTodayStartTime() {
+      const now = new Date();
+      return new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0).getTime();
     }
 
     function getTodayEndTime() {
@@ -378,19 +384,19 @@
       }
     }
 
-    function parseHeaderDate(str, fallbackYear = new Date().getFullYear()) {
+    function parseFlexibleDate(str, fallbackYear = new Date().getFullYear()) {
       if (!str) return null;
       const clean = String(str).trim();
       let m;
 
       m = clean.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})$/);
-      if (m) return new Date(+m[1], +m[2] - 1, +m[3]);
+      if (m) return new Date(+m[1], +m[2] - 1, +m[3], 12, 0, 0, 0);
 
       m = clean.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{2,4})$/);
       if (m) {
         let y = +m[3];
         if (y < 100) y += 2000;
-        return new Date(y, +m[2] - 1, +m[1]);
+        return new Date(y, +m[2] - 1, +m[1], 12, 0, 0, 0);
       }
 
       m = clean.match(/^(\d{1,2})[\s\-\/]+([A-Za-z]+)(?:[\s\-\/,]+(\d{2,4}))?/);
@@ -399,7 +405,7 @@
         const mIdx = SHORT_MONTHS[m[2].toLowerCase()];
         let y = m[3] ? +m[3] : fallbackYear;
         if (y < 100) y += 2000;
-        return new Date(y, mIdx, day);
+        return new Date(y, mIdx, day, 12, 0, 0, 0);
       }
 
       m = clean.match(/^([A-Za-z]+)[\s\-\/]+(\d{1,2})(?:[\s\-\/,]+(\d{2,4}))?/);
@@ -408,7 +414,7 @@
         const mIdx = SHORT_MONTHS[m[1].toLowerCase()];
         let y = m[3] ? +m[3] : fallbackYear;
         if (y < 100) y += 2000;
-        return new Date(y, mIdx, day);
+        return new Date(y, mIdx, day, 12, 0, 0, 0);
       }
 
       return null;
@@ -495,7 +501,7 @@
       for (let r = 0; r < Math.min(rows.length, 12); r++) {
         let count = 0;
         for (let c = 0; c < rows[r].length; c++) {
-          if (parseHeaderDate(rows[r][c])) count++;
+          if (parseFlexibleDate(rows[r][c])) count++;
         }
         if (count > bestDateCount) {
           bestDateCount = count;
@@ -504,11 +510,11 @@
       }
 
       const header = rows[headerRowIdx];
-      const firstDateCol = header.findIndex((_, idx) => parseHeaderDate(header[idx]));
+      const firstDateCol = header.findIndex((_, idx) => parseFlexibleDate(header[idx]));
       const detailColIndices = [];
       for (let c = 0; c < (firstDateCol > -1 ? firstDateCol : header.length); c++) {
         const hText = String(header[c] || "").trim();
-        if (hText && !parseHeaderDate(hText)) {
+        if (hText && !parseFlexibleDate(hText)) {
           detailColIndices.push({ colIdx: c, label: hText });
         }
       }
@@ -516,19 +522,22 @@
       let nameCol = detailColIndices.find(d => /name|employee|emp/i.test(d.label))?.colIdx ?? 0;
       let deptCol = detailColIndices.find(d => /dept|department|process|zone|bu/i.test(d.label))?.colIdx ?? -1;
       let desigCol = detailColIndices.find(d => /desig|designation|role|post|profile|title/i.test(d.label))?.colIdx ?? -1;
+      let dojCol = detailColIndices.find(d => /doj|joining|join\s*date/i.test(d.label))?.colIdx ?? -1;
       let statusCol = detailColIndices.find(d => /status|active/i.test(d.label))?.colIdx ?? -1;
       let vendorCol = detailColIndices.find(d => /vendor|agency|contractor/i.test(d.label))?.colIdx ?? -1;
 
       const todayEnd = getTodayEndTime();
       const dateCols = [];
       for (let c = 0; c < header.length; c++) {
-        const d = parseHeaderDate(header[c]);
+        const d = parseFlexibleDate(header[c]);
         if (!d) continue;
+        const dayStart = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0).getTime();
         dateCols.push({
           colIdx: c,
           dateLabel: String(header[c]).trim(),
           dateObj: d,
-          isPastOrToday: d.getTime() <= todayEnd
+          dayStart,
+          isPastOrToday: dayStart <= todayEnd
         });
       }
 
@@ -547,15 +556,31 @@
         const dept = normalizeDeptName(deptCol > -1 ? row[deptCol] : "General");
         const desig = desigCol > -1 ? (String(row[desigCol] || "").trim() || "Staff") : "Staff";
         const rawStatus = statusCol > -1 ? String(row[statusCol] || "").trim() : "Active";
-        const statusUpper = rawStatus.toUpperCase();
-        const isActive = !statusUpper.includes("INACTIVE");
+        const isActive = !rawStatus.toUpperCase().includes("INACTIVE");
         const vendor = vendorCol > -1 ? (String(row[vendorCol] || "").trim() || "—") : "—";
+
+        const dojObj = dojCol > -1 ? parseFlexibleDate(row[dojCol]) : null;
+        const dojStart = dojObj
+          ? new Date(dojObj.getFullYear(), dojObj.getMonth(), dojObj.getDate(), 0, 0, 0, 0).getTime()
+          : null;
+
+        // Find last non-blank activity date for Inactive cutoff
+        let lastActivityDayStart = null;
+        for (const dc of dateCols) {
+          const code = String(row[dc.colIdx] || "").trim().toUpperCase();
+          if (ACTIVITY_CODES.has(code)) {
+            if (lastActivityDayStart === null || dc.dayStart > lastActivityDayStart) {
+              lastActivityDayStart = dc.dayStart;
+            }
+          }
+        }
 
         const dailyMap = {};
         const stats = {
           name: empName, dept, desig,
           status: rawStatus || (isActive ? "Active" : "Inactive"),
-          isActive, vendor, details, detailColIndices,
+          isActive, vendor, dojStart, lastActivityDayStart,
+          details, detailColIndices,
           P: 0, N: 0, HD: 0, HN: 0, HP: 0, NHP: 0,
           L: 0, H: 0, blanks: 0,
           totalPresent: 0, weekOff: 0, absent: 0,
@@ -564,11 +589,23 @@
 
         for (const dc of dateCols) {
           const code = String(row[dc.colIdx] || "").trim().toUpperCase();
-          dailyMap[dc.dateLabel] = { code, isPastOrToday: dc.isPastOrToday };
+          const afterDoj = dojStart === null || dc.dayStart >= dojStart;
+          const withinInactiveCutoff = isActive || (lastActivityDayStart !== null && dc.dayStart <= lastActivityDayStart);
+          const isEligibleDate = dc.isPastOrToday && afterDoj && withinInactiveCutoff;
+
+          dailyMap[dc.dateLabel] = {
+            code,
+            dayStart: dc.dayStart,
+            isPastOrToday: dc.isPastOrToday,
+            afterDoj,
+            withinInactiveCutoff,
+            isEligibleDate
+          };
+
+          if (!afterDoj) continue;
 
           if (!code) {
-            // Historical safety: count blanks only up to today (and only if active)
-            if (dc.isPastOrToday && isActive) stats.blanks++;
+            if (isEligibleDate) stats.blanks++;
           } else if (code === "P") stats.P++;
           else if (code === "N") stats.N++;
           else if (code === "HD") stats.HD++;
@@ -684,7 +721,7 @@
       }
       document.getElementById("activeMonthSub").textContent = isDateSpecific
         ? `Date-wise Active MP snapshot for ${dateVal}`
-        : `26–25 cycle • Active MP summary (past blanks ≤ today)`;
+        : `26–25 cycle • DOJ & Inactive last-activity cutoff applied`;
 
       const baseFilteredEmps = month.employees.filter(e => {
         if (statusVal === "ACTIVE" && !e.isActive) return false;
@@ -706,8 +743,15 @@
       });
 
       function computeEmpRow(e) {
-        if (!isDateSpecific) return { ...e };
-        const cell = e.dailyMap[dateVal] || { code: "", isPastOrToday: true };
+        if (!isDateSpecific) return { ...e, isEligibleForDate: true };
+        const cell = e.dailyMap[dateVal];
+        if (!cell || !cell.afterDoj || !cell.isPastOrToday) {
+          return { ...e, P: 0, N: 0, HD: 0, HN: 0, HP: 0, NHP: 0, L: 0, H: 0, totalPresent: 0, weekOff: 0, absent: 0, isEligibleForDate: false };
+        }
+        const isEligible = e.isActive || cell.withinInactiveCutoff;
+        if (!isEligible) {
+          return { ...e, P: 0, N: 0, HD: 0, HN: 0, HP: 0, NHP: 0, L: 0, H: 0, totalPresent: 0, weekOff: 0, absent: 0, isEligibleForDate: false };
+        }
         const code = cell.code;
         const P = code === "P" ? 1 : 0;
         const N = code === "N" ? 1 : 0;
@@ -717,34 +761,33 @@
         const NHP = code === "NHP" ? 1 : 0;
         const L = code === "L" ? 1 : 0;
         const H = code === "H" ? 1 : 0;
-        const isPastBlank = !code && cell.isPastOrToday && e.isActive;
         const totalPresent = P + N + HD + HN + HP + NHP;
 
         let weekOff = 0;
         let absent = 0;
-        if (isPastBlank) {
+        if (!code) {
           if (e.blanks <= 4) {
             weekOff = 1;
             absent = 0;
           } else {
-            const woRatio = e.weekOff / e.blanks;
+            const woRatio = e.blanks > 0 ? e.weekOff / e.blanks : 0;
             weekOff = Number(woRatio.toFixed(2));
             absent = Number((1 - woRatio).toFixed(2));
           }
         }
-        return { ...e, P, N, HD, HN, HP, NHP, L, H, totalPresent, weekOff, absent };
+        return { ...e, P, N, HD, HN, HP, NHP, L, H, totalPresent, weekOff, absent, isEligibleForDate: true };
       }
 
       const summaryRows = baseFilteredEmps.map(computeEmpRow);
       const empRows = empTableFilteredEmps.map(computeEmpRow);
 
-      // Build Fixed 8-Department Active MP Table (screenshot format)
-      const activeOnlyRows = summaryRows.filter(r => r.isActive);
+      // Fixed 8-Department Active MP Table (DOJ + Inactive cutoff respected)
       const fixedDeptStats = new Map();
       for (const dName of TARGET_DEPTS) {
         fixedDeptStats.set(dName, { dept: dName, mp: 0, present: 0, absentWo: 0, leave: 0 });
       }
-      for (const r of activeOnlyRows) {
+      for (const r of summaryRows) {
+        if (!r.isEligibleForDate) continue;
         if (!fixedDeptStats.has(r.dept)) continue;
         const item = fixedDeptStats.get(r.dept);
         item.mp++;
@@ -786,7 +829,7 @@
         `;
 
       // KPIs
-      document.getElementById("kpiStaff").textContent = summaryRows.length;
+      document.getElementById("kpiStaff").textContent = summaryRows.filter(r => r.isEligibleForDate).length;
       document.getElementById("kpiPresent").textContent = formatNumVal(summaryRows.reduce((a, b) => a + b.totalPresent, 0));
       document.getElementById("kpiAbsent").textContent = formatNumVal(summaryRows.reduce((a, b) => a + b.absent, 0));
       document.getElementById("kpiWO").textContent = formatNumVal(summaryRows.reduce((a, b) => a + b.weekOff, 0));
@@ -803,7 +846,7 @@
           });
         }
         const dObj = deptMap.get(r.dept);
-        dObj.staff++;
+        if (r.isEligibleForDate) dObj.staff++;
         dObj.totalPresent += r.totalPresent;
         dObj.P += r.P; dObj.N += r.N; dObj.HD += r.HD; dObj.HN += r.HN; dObj.HP += r.HP; dObj.NHP += r.NHP;
         dObj.L += r.L; dObj.H += r.H; dObj.weekOff += r.weekOff; dObj.absent += r.absent;
@@ -814,7 +857,7 @@
           });
         }
         const g = dObj.desigs.get(r.desig);
-        g.staff++;
+        if (r.isEligibleForDate) g.staff++;
         g.totalPresent += r.totalPresent;
         g.P += r.P; g.N += r.N; g.HD += r.HD; g.HN += r.HN; g.HP += r.HP; g.NHP += r.NHP;
         g.L += r.L; g.H += r.H; g.weekOff += r.weekOff; g.absent += r.absent;
@@ -965,7 +1008,6 @@
     }
 
     function renderCharts(month, filteredEmps, groups, isDateSpecific, dateVal, circularTotals) {
-      // 0. Circular (Doughnut) Chart for Active MP
       if (activeCircularChartInstance) activeCircularChartInstance.destroy();
       const ctxCirc = document.getElementById("activeCircularChart").getContext("2d");
       activeCircularChartInstance = new Chart(ctxCirc, {
@@ -987,7 +1029,6 @@
         }
       });
 
-      // 1. Department + Designation Bar Chart
       const labels = groups.map(g => `${g.dept} • ${g.desig}`);
       const presentData = groups.map(g => formatNumVal(g.totalPresent));
       const absentData = groups.map(g => formatNumVal(g.absent));
@@ -1017,13 +1058,14 @@
         }
       });
 
-      // 2. Daily Trend Chart
       const dateLabels = month.dateCols.map(dc => dc.dateLabel);
       const dailyPresent = dateLabels.map(dLbl => {
         let p = 0;
         for (const emp of filteredEmps) {
           const cell = emp.dailyMap[dLbl];
-          if (cell && PRESENT_CODES.has(cell.code)) p++;
+          if (cell && cell.afterDoj && cell.isPastOrToday && (emp.isActive || cell.withinInactiveCutoff) && PRESENT_CODES.has(cell.code)) {
+            p++;
+          }
         }
         return p;
       });
@@ -1031,7 +1073,7 @@
         let b = 0;
         for (const emp of filteredEmps) {
           const cell = emp.dailyMap[dLbl];
-          if (cell && !cell.code && cell.isPastOrToday && emp.isActive) b++;
+          if (cell && cell.isEligibleDate && !cell.code) b++;
         }
         return b;
       });
@@ -1044,7 +1086,7 @@
           labels: dateLabels,
           datasets: [
             { label: "Present", data: dailyPresent, borderColor: "#2563eb", backgroundColor: "rgba(37, 99, 235, 0.12)", fill: true, tension: 0.35 },
-            { label: "Past Blank Cells", data: dailyBlanks, borderColor: "#f43f5e", backgroundColor: "rgba(244, 63, 94, 0.08)", fill: true, tension: 0.35 }
+            { label: "Eligible Blank Cells", data: dailyBlanks, borderColor: "#f43f5e", backgroundColor: "rgba(244, 63, 94, 0.08)", fill: true, tension: 0.35 }
           ]
         },
         options: {
