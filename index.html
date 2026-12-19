@@ -161,7 +161,7 @@
             <div class="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 id="activeDeptTitle" class="text-base font-bold text-slate-900">Active Manpower Summary (Department-wise)</h2>
-                <p id="activeDeptSub" class="text-xs text-slate-500">Click any number to open Pivot Drill-Down below • DOJ & Inactive cutoff active</p>
+                <p id="activeDeptSub" class="text-xs text-slate-500">Click any number to open Pivot Drill-Down below • 100% synced totals</p>
               </div>
               <span class="text-xs font-semibold bg-emerald-100 text-emerald-700 px-3 py-1 rounded-full">Active Projection</span>
             </div>
@@ -318,6 +318,28 @@
     const TARGET_DEPTS = [
       "IB", "OB B2B", "OB B2C", "Inventory", "Logistics", "Return", "CCTV", "Administration"
     ];
+    const OTHER_DEPT_KEY = "Other / Unmapped";
+
+    const DEPT_ALIASES = {
+      "ib": "IB",
+      "inbound": "IB",
+      "ob b2b": "OB B2B",
+      "outbound b2b": "OB B2B",
+      "b2b": "OB B2B",
+      "ob b2c": "OB B2C",
+      "outbound b2c": "OB B2C",
+      "b2c": "OB B2C",
+      "inventory": "Inventory",
+      "inv": "Inventory",
+      "logistics": "Logistics",
+      "logistic": "Logistics",
+      "return": "Return",
+      "returns": "Return",
+      "cctv": "CCTV",
+      "cctv room": "CCTV",
+      "administration": "Administration",
+      "admin": "Administration"
+    };
 
     const SHORT_MONTHS = {
       jan:0, january:0, feb:1, february:1, mar:2, march:2, apr:3, april:3,
@@ -339,10 +361,12 @@
     let dailyTrendChartInstance = null;
 
     function normalizeDeptName(raw) {
-      const clean = String(raw || "").trim();
+      const clean = String(raw || "").replace(/\s+/g, " ").trim();
+      if (!clean) return OTHER_DEPT_KEY;
       const lower = clean.toLowerCase();
-      const found = TARGET_DEPTS.find(d => d.toLowerCase() === lower);
-      return found || clean || "General";
+      if (DEPT_ALIASES[lower]) return DEPT_ALIASES[lower];
+      const exactTarget = TARGET_DEPTS.find(d => d.toLowerCase() === lower);
+      return exactTarget || OTHER_DEPT_KEY;
     }
 
     function getTodayEndTime() {
@@ -540,7 +564,8 @@
           details[dc.colIdx] = String(row[dc.colIdx] || "").trim();
         }
 
-        const dept = normalizeDeptName(deptCol > -1 ? row[deptCol] : "General");
+        const rawDept = deptCol > -1 ? String(row[deptCol] || "").replace(/\s+/g, " ").trim() : "";
+        const dept = normalizeDeptName(rawDept);
         const desig = desigCol > -1 ? (String(row[desigCol] || "").trim() || "Staff") : "Staff";
         const rawStatus = statusCol > -1 ? String(row[statusCol] || "").trim() : "Active";
         const isActive = !rawStatus.toUpperCase().includes("INACTIVE");
@@ -563,7 +588,7 @@
 
         const dailyMap = {};
         const stats = {
-          name: empName, dept, desig,
+          name: empName, rawDept, dept, desig,
           status: rawStatus || (isActive ? "Active" : "Inactive"),
           isActive, vendor, dojStart, lastActivityDayStart,
           details, detailColIndices,
@@ -713,7 +738,7 @@
         if (statusVal === "ACTIVE" && !e.isActive) return false;
         if (statusVal === "INACTIVE" && e.isActive) return false;
         if (query) {
-          const allText = [e.name, e.dept, e.desig, e.status, e.vendor, ...Object.values(e.details)].join(" ").toLowerCase();
+          const allText = [e.name, e.rawDept, e.dept, e.desig, e.status, e.vendor, ...Object.values(e.details)].join(" ").toLowerCase();
           if (!allText.includes(query)) return false;
         }
         if (deptVal !== "ALL" && e.dept !== deptVal) return false;
@@ -751,7 +776,6 @@
         const H = code === "H" ? 1 : 0;
         const totalPresent = P + N + HD + HN + HP + NHP;
 
-        // Clean 1:1 per-day blank count so Table, Chart & Drill-Down always match
         const weekOff = 0;
         const absent = !code ? 1 : 0;
 
@@ -772,17 +796,22 @@
       for (const dName of TARGET_DEPTS) {
         fixedDeptStats.set(dName, { dept: dName, mp: 0, present: 0, absentWo: 0, leave: 0 });
       }
+      const otherDeptStat = { dept: OTHER_DEPT_KEY, mp: 0, present: 0, absentWo: 0, leave: 0 };
+
       for (const r of summaryRows) {
         if (!r.isEligibleForDate) continue;
-        if (!fixedDeptStats.has(r.dept)) continue;
-        const item = fixedDeptStats.get(r.dept);
-        item.mp++;
-        item.present += r.totalPresent;
-        item.absentWo += (r.absent + r.weekOff);
-        item.leave += r.L;
+        const target = fixedDeptStats.has(r.dept) ? fixedDeptStats.get(r.dept) : otherDeptStat;
+        target.mp++;
+        target.present += r.totalPresent;
+        target.absentWo += (r.absent + r.weekOff);
+        target.leave += r.L;
       }
 
       const fixedArr = Array.from(fixedDeptStats.values());
+      if (otherDeptStat.mp > 0 || otherDeptStat.present > 0 || otherDeptStat.absentWo > 0 || otherDeptStat.leave > 0) {
+        fixedArr.push(otherDeptStat);
+      }
+
       const sumMp = fixedArr.reduce((a, b) => a + b.mp, 0);
       const sumPres = formatNumVal(fixedArr.reduce((a, b) => a + b.present, 0));
       const sumAbsWo = formatNumVal(fixedArr.reduce((a, b) => a + b.absentWo, 0));
@@ -797,8 +826,11 @@
 
       document.getElementById("activeDeptTableBody").innerHTML =
         fixedArr.map((row, idx) => `
-          <tr class="${idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/70'} border-b border-slate-100 hover:bg-blue-50/40">
-            <td class="px-4 py-2.5 font-semibold text-slate-900">${escapeHtml(row.dept)}</td>
+          <tr class="${row.dept === OTHER_DEPT_KEY ? 'bg-amber-50/70' : (idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/70')} border-b border-slate-100 hover:bg-blue-50/40">
+            <td class="px-4 py-2.5 font-semibold text-slate-900">
+              ${escapeHtml(row.dept)}
+              ${row.dept === OTHER_DEPT_KEY ? `<span class="ml-1.5 text-[10px] font-semibold bg-amber-200 text-amber-900 px-2 py-0.5 rounded-full">Unmapped</span>` : ''}
+            </td>
             <td class="px-4 py-2.5 text-center">
               <button onclick="openDrillDown('${escapeJs(row.dept)}', 'MP')" class="badge click-badge bg-slate-200 text-slate-800">${row.mp}</button>
             </td>
@@ -834,11 +866,11 @@
         openDrillDown(activeDrillSelection.dept, activeDrillSelection.bucket, false);
       }
 
-      document.getElementById("kpiStaff").textContent = summaryRows.filter(r => r.isEligibleForDate).length;
-      document.getElementById("kpiPresent").textContent = formatNumVal(summaryRows.reduce((a, b) => a + b.totalPresent, 0));
-      document.getElementById("kpiAbsent").textContent = formatNumVal(summaryRows.reduce((a, b) => a + b.absent, 0));
+      document.getElementById("kpiStaff").textContent = sumMp;
+      document.getElementById("kpiPresent").textContent = sumPres;
+      document.getElementById("kpiAbsent").textContent = sumAbsWo;
       document.getElementById("kpiWO").textContent = formatNumVal(summaryRows.reduce((a, b) => a + b.weekOff, 0));
-      document.getElementById("kpiLeave").textContent = formatNumVal(summaryRows.reduce((a, b) => a + b.L, 0));
+      document.getElementById("kpiLeave").textContent = sumLeave;
       document.getElementById("kpiHoliday").textContent = formatNumVal(summaryRows.reduce((a, b) => a + b.H, 0));
 
       const headers = [
@@ -944,6 +976,7 @@
 
       const headCols = [
         ...currentDetailColsForDrill.map(dc => dc.label),
+        "Sheet Dept",
         ...(isDateSpecific ? ["Day Code"] : []),
         "Total Present", "Absent/WO", "Leave"
       ];
@@ -960,8 +993,10 @@
           const dVals = currentDetailColsForDrill.map(dc => r.details[dc.colIdx] || "—");
           const absWo = formatNumVal(r.absent + r.weekOff);
           const pres = formatNumVal(r.totalPresent);
+          const sheetDept = r.rawDept || "—";
           const exportRow = [
             ...dVals,
+            sheetDept,
             ...(isDateSpecific ? [r.dayCode || "—"] : []),
             pres, absWo, r.L
           ];
@@ -970,6 +1005,7 @@
           return `
             <tr class="${idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/70'} border-b border-slate-100">
               ${dVals.map((v, i) => `<td class="px-3.5 py-2 whitespace-nowrap ${i === 0 ? 'font-semibold text-slate-800' : 'text-slate-600'}">${escapeHtml(v)}</td>`).join("")}
+              <td class="px-3.5 py-2 whitespace-nowrap text-xs font-medium text-slate-700">${escapeHtml(sheetDept)}</td>
               ${isDateSpecific ? `<td class="px-3.5 py-2 whitespace-nowrap"><span class="badge bg-slate-100 text-slate-700">${escapeHtml(r.dayCode || "—")}</span></td>` : ""}
               <td class="px-3.5 py-2 text-emerald-700 font-semibold">${pres}</td>
               <td class="px-3.5 py-2 text-rose-700 font-semibold">${absWo}</td>
