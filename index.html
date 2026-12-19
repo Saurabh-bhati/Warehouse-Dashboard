@@ -75,7 +75,7 @@
             <h1 id="activeMonthTitle" class="text-lg lg:text-xl font-bold text-slate-900">Attendance Overview</h1>
             <span id="activeMonthBadge" class="hidden text-xs font-semibold px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-700"></span>
           </div>
-          <p id="activeMonthSub" class="text-xs text-slate-500">Department, Designation, Date-wise & Employee Analytics</p>
+          <p id="activeMonthSub" class="text-xs text-slate-500">Active Manpower Summary, Date-wise Charts & Employee Analytics</p>
         </div>
       </div>
 
@@ -102,13 +102,27 @@
           <span class="badge bg-cyan-100 text-cyan-700">NHP: Night Hol. Pres.</span>
           <span class="badge bg-sky-100 text-sky-700">L: Leave</span>
           <span class="badge bg-slate-200 text-slate-700">H: Holiday</span>
-          <span class="badge bg-rose-100 text-rose-700">Blank (up to Today): WO (max 4), rest Absent</span>
+          <span class="badge bg-rose-100 text-rose-700">Blank (≤ Today): WO (max 4), rest Absent</span>
         </div>
-        <span class="text-slate-500 font-medium">Total Present = P + N + HD + HN + HP + NHP</span>
+        <span class="text-slate-500 font-medium">Active MP Only • Inactive Excluded</span>
+      </div>
+
+      <!-- Clickable Date Selector Strip -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="text-xs font-bold uppercase tracking-wider text-slate-600 flex items-center gap-2">
+            <i class="fa-regular fa-calendar-check text-blue-600"></i>
+            <span>Per-Day Date Selector (Click any date for instant Table & Circular Chart)</span>
+          </div>
+          <select id="dateFilter" onchange="renderDashboard()" class="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700">
+            <option value="ALL">All Past Dates (≤ Today)</option>
+          </select>
+        </div>
+        <div id="datePillsContainer" class="flex items-center gap-1.5 overflow-x-auto pb-1"></div>
       </div>
 
       <!-- Global Filters Bar -->
-      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
         <div class="relative lg:col-span-2">
           <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
           <input id="searchInput" type="text" oninput="renderDashboard()" placeholder="Search ID, Name, Father Name..." class="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white" />
@@ -123,11 +137,9 @@
         </select>
 
         <select id="statusFilter" onchange="renderDashboard()" class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
-          <option value="ALL">All Status</option>
-        </select>
-
-        <select id="dateFilter" onchange="renderDashboard()" class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
-          <option value="ALL">All Dates (Month View)</option>
+          <option value="ACTIVE">Active Only (Default)</option>
+          <option value="ALL">All Status (Incl. Inactive)</option>
+          <option value="INACTIVE">Inactive Only</option>
         </select>
       </div>
 
@@ -141,10 +153,50 @@
       <!-- Dashboard Content -->
       <div id="dashboardContent" class="hidden space-y-6">
 
+        <!-- NEW: Active Department Table + Circular Chart -->
+        <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+          <div class="xl:col-span-8 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 id="activeDeptTitle" class="text-base font-bold text-slate-900">Active Manpower Summary (Department-wise)</h2>
+                <p id="activeDeptSub" class="text-xs text-slate-500">Inactive employees excluded • Past blanks counted as Absent/Weekoff</p>
+              </div>
+              <span class="text-xs font-semibold bg-emerald-100 text-emerald-700 px-3 py-1 rounded-full">Active Only</span>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-sm text-left">
+                <thead class="bg-slate-900 text-white text-xs uppercase tracking-wider">
+                  <tr>
+                    <th class="px-4 py-3">Department</th>
+                    <th class="px-4 py-3 text-center">Total MP</th>
+                    <th class="px-4 py-3 text-center">Present</th>
+                    <th class="px-4 py-3 text-center">Absent/Weekoff</th>
+                    <th class="px-4 py-3 text-center">Leave</th>
+                  </tr>
+                </thead>
+                <tbody id="activeDeptTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="xl:col-span-4 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col justify-between">
+            <div class="flex items-center justify-between mb-2">
+              <div>
+                <h2 class="text-base font-bold text-slate-900">Active Circular Breakdown</h2>
+                <p id="circularSub" class="text-xs text-slate-500">Present vs Absent/Weekoff vs Leave</p>
+              </div>
+              <span class="text-xs font-medium bg-blue-50 text-blue-700 px-2.5 py-1 rounded-lg">Doughnut</span>
+            </div>
+            <div class="h-64 flex items-center justify-center">
+              <canvas id="activeCircularChart"></canvas>
+            </div>
+          </div>
+        </div>
+
         <!-- Top Summary KPIs -->
         <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
           <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
-            <p class="text-[11px] font-semibold text-slate-400 uppercase">Staff Count</p>
+            <p class="text-[11px] font-semibold text-slate-400 uppercase">Active MP</p>
             <p id="kpiStaff" class="text-2xl font-bold text-slate-800 mt-1">0</p>
           </div>
           <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
@@ -188,7 +240,7 @@
             <div class="flex items-center justify-between mb-3">
               <div>
                 <h2 class="text-base font-bold text-slate-800">Daily Attendance Trend (26–25)</h2>
-                <p class="text-xs text-slate-500">Date-wise Present vs Past Blank cells across selected filter</p>
+                <p class="text-xs text-slate-500">Date-wise Present vs Past Blank cells</p>
               </div>
               <span class="text-xs font-medium bg-slate-100 text-slate-600 px-2.5 py-1 rounded-lg">Trend</span>
             </div>
@@ -200,11 +252,9 @@
 
         <!-- Department & Designation Summary -->
         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-          <div class="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 id="groupTableTitle" class="text-base font-bold text-slate-800">Department & Designation Summary</h2>
-              <p id="groupTableSub" class="text-xs text-slate-500">All designations grouped together under each Department</p>
-            </div>
+          <div class="px-5 py-4 border-b border-slate-100">
+            <h2 id="groupTableTitle" class="text-base font-bold text-slate-800">Department & Designation Summary</h2>
+            <p id="groupTableSub" class="text-xs text-slate-500">All designations grouped together under each Department</p>
           </div>
           <div class="overflow-x-auto">
             <table class="w-full text-sm text-left">
@@ -242,9 +292,6 @@
               <select id="empVendorFilter" onchange="renderDashboard()" class="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium text-slate-700">
                 <option value="ALL">Vendor: All</option>
               </select>
-              <select id="empStatusFilter" onchange="renderDashboard()" class="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium text-slate-700">
-                <option value="ALL">Status: All</option>
-              </select>
               <select id="empDeptFilter" onchange="renderDashboard()" class="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium text-slate-700">
                 <option value="ALL">Dept: All</option>
               </select>
@@ -275,12 +322,15 @@
   <script>
     const BASE_PUB_CSV = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRFoCW6qj1J85c8Z1sOSJqvexKtECuM1UMEANVIFQ1yVJRvGixR5VNh4VT66O23pi7p8y2sLc543337/pub";
 
-    // Multi-tab configuration (26-25 cycle)
     const SHEET_TABS = [
       { key: "dec", label: "December (Current)", csvUrl: `${BASE_PUB_CSV}?output=csv`, isCurrent: true },
       { key: "nov", label: "November", csvUrl: `${BASE_PUB_CSV}?gid=1273333979&single=true&output=csv`, isCurrent: false },
       { key: "oct", label: "October", csvUrl: `${BASE_PUB_CSV}?gid=625360753&single=true&output=csv`, isCurrent: false },
       { key: "sep", label: "September", csvUrl: `${BASE_PUB_CSV}?gid=1333099798&single=true&output=csv`, isCurrent: false }
+    ];
+
+    const TARGET_DEPTS = [
+      "IB", "OB B2B", "OB B2C", "Inventory", "Logistics", "Return", "CCTV", "Administration"
     ];
 
     const SHORT_MONTHS = {
@@ -291,10 +341,18 @@
     const PRESENT_CODES = new Set(["P", "N", "HD", "HN", "HP", "NHP"]);
 
     let selectedTabKey = SHEET_TABS[0].key;
-    let parsedTabCache = {}; // key -> monthObj
+    let parsedTabCache = {};
     let latestExportRows = [];
+    let activeCircularChartInstance = null;
     let deptRoleChartInstance = null;
     let dailyTrendChartInstance = null;
+
+    function normalizeDeptName(raw) {
+      const clean = String(raw || "").trim();
+      const lower = clean.toLowerCase();
+      const found = TARGET_DEPTS.find(d => d.toLowerCase() === lower);
+      return found || clean || "General";
+    }
 
     function getTodayEndTime() {
       const now = new Date();
@@ -416,6 +474,7 @@
         parsedTabCache[tab.key] = monthObj;
 
         populateFiltersForMonth(monthObj);
+        renderDatePills(monthObj);
         renderDashboard();
 
         document.getElementById("dashboardContent").classList.remove("hidden");
@@ -485,14 +544,18 @@
           details[dc.colIdx] = String(row[dc.colIdx] || "").trim();
         }
 
-        const dept = deptCol > -1 ? (String(row[deptCol] || "").trim() || "General") : "General";
+        const dept = normalizeDeptName(deptCol > -1 ? row[deptCol] : "General");
         const desig = desigCol > -1 ? (String(row[desigCol] || "").trim() || "Staff") : "Staff";
-        const status = statusCol > -1 ? (String(row[statusCol] || "").trim() || "—") : "—";
+        const rawStatus = statusCol > -1 ? String(row[statusCol] || "").trim() : "Active";
+        const statusUpper = rawStatus.toUpperCase();
+        const isActive = !statusUpper.includes("INACTIVE");
         const vendor = vendorCol > -1 ? (String(row[vendorCol] || "").trim() || "—") : "—";
 
         const dailyMap = {};
         const stats = {
-          name: empName, dept, desig, status, vendor, details, detailColIndices,
+          name: empName, dept, desig,
+          status: rawStatus || (isActive ? "Active" : "Inactive"),
+          isActive, vendor, details, detailColIndices,
           P: 0, N: 0, HD: 0, HN: 0, HP: 0, NHP: 0,
           L: 0, H: 0, blanks: 0,
           totalPresent: 0, weekOff: 0, absent: 0,
@@ -504,7 +567,8 @@
           dailyMap[dc.dateLabel] = { code, isPastOrToday: dc.isPastOrToday };
 
           if (!code) {
-            if (dc.isPastOrToday) stats.blanks++;
+            // Historical safety: count blanks only up to today (and only if active)
+            if (dc.isPastOrToday && isActive) stats.blanks++;
           } else if (code === "P") stats.P++;
           else if (code === "N") stats.N++;
           else if (code === "HD") stats.HD++;
@@ -532,24 +596,48 @@
       };
     }
 
+    function renderDatePills(month) {
+      const container = document.getElementById("datePillsContainer");
+      const currentVal = document.getElementById("dateFilter").value;
+      const pills = [
+        `<button onclick="pickDate('ALL')" class="px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer transition ${currentVal === 'ALL' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">All Past Dates</button>`
+      ];
+      for (const dc of month.dateCols) {
+        const isSel = currentVal === dc.dateLabel;
+        pills.push(`
+          <button onclick="pickDate('${escapeJs(dc.dateLabel)}')" class="px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap cursor-pointer transition ${
+            isSel
+              ? 'bg-blue-600 text-white shadow-sm'
+              : dc.isPastOrToday
+                ? 'bg-slate-100 text-slate-700 hover:bg-blue-50 hover:text-blue-700'
+                : 'bg-slate-50 text-slate-400 border border-dashed border-slate-200'
+          }">${escapeHtml(dc.dateLabel)}</button>
+        `);
+      }
+      container.innerHTML = pills.join("");
+    }
+
+    function pickDate(val) {
+      document.getElementById("dateFilter").value = val;
+      const month = parsedTabCache[selectedTabKey];
+      if (month) renderDatePills(month);
+      renderDashboard();
+    }
+
     function populateFiltersForMonth(month) {
       const depts = Array.from(new Set(month.employees.map(e => e.dept))).filter(Boolean).sort();
       const desigs = Array.from(new Set(month.employees.map(e => e.desig))).filter(Boolean).sort();
-      const statuses = Array.from(new Set(month.employees.map(e => e.status))).filter(v => v && v !== "—").sort();
       const vendors = Array.from(new Set(month.employees.map(e => e.vendor))).filter(v => v && v !== "—").sort();
 
       setSelectOptions("deptFilter", depts, "All Departments");
       setSelectOptions("desigFilter", desigs, "All Designations");
-      setSelectOptions("statusFilter", statuses, "All Status");
-
       setSelectOptions("empDeptFilter", depts, "Dept: All");
       setSelectOptions("empDesigFilter", desigs, "Designation: All");
-      setSelectOptions("empStatusFilter", statuses, "Status: All");
       setSelectOptions("empVendorFilter", vendors, "Vendor: All");
 
       const dateSel = document.getElementById("dateFilter");
       const prevDate = dateSel.value;
-      dateSel.innerHTML = `<option value="ALL">All Dates (Month View)</option>` +
+      dateSel.innerHTML = `<option value="ALL">All Past Dates (≤ Today)</option>` +
         month.dateCols.map(dc => `<option value="${escapeHtml(dc.dateLabel)}">${escapeHtml(dc.dateLabel)}${dc.isPastOrToday ? '' : ' (Future)'}</option>`).join("");
       if (month.dateCols.some(dc => dc.dateLabel === prevDate)) dateSel.value = prevDate;
     }
@@ -564,7 +652,6 @@
 
     function resetEmpTableFilters() {
       document.getElementById("empVendorFilter").value = "ALL";
-      document.getElementById("empStatusFilter").value = "ALL";
       document.getElementById("empDeptFilter").value = "ALL";
       document.getElementById("empDesigFilter").value = "ALL";
       renderDashboard();
@@ -574,6 +661,8 @@
       const month = parsedTabCache[selectedTabKey];
       if (!month) return;
 
+      renderDatePills(month);
+
       const query = document.getElementById("searchInput").value.trim().toLowerCase();
       const deptVal = document.getElementById("deptFilter").value;
       const desigVal = document.getElementById("desigFilter").value;
@@ -582,7 +671,6 @@
       const isDateSpecific = dateVal !== "ALL";
 
       const empVendorVal = document.getElementById("empVendorFilter").value;
-      const empStatusVal = document.getElementById("empStatusFilter").value;
       const empDeptVal = document.getElementById("empDeptFilter").value;
       const empDesigVal = document.getElementById("empDesigFilter").value;
 
@@ -595,23 +683,23 @@
         badge.classList.add("hidden");
       }
       document.getElementById("activeMonthSub").textContent = isDateSpecific
-        ? `Date-wise snapshot for ${dateVal}`
-        : `26–25 cycle • ${month.dateCols.length} days tracked (blanks counted up to today)`;
+        ? `Date-wise Active MP snapshot for ${dateVal}`
+        : `26–25 cycle • Active MP summary (past blanks ≤ today)`;
 
       const baseFilteredEmps = month.employees.filter(e => {
+        if (statusVal === "ACTIVE" && !e.isActive) return false;
+        if (statusVal === "INACTIVE" && e.isActive) return false;
         if (query) {
           const allText = [e.name, e.dept, e.desig, e.status, e.vendor, ...Object.values(e.details)].join(" ").toLowerCase();
           if (!allText.includes(query)) return false;
         }
         if (deptVal !== "ALL" && e.dept !== deptVal) return false;
         if (desigVal !== "ALL" && e.desig !== desigVal) return false;
-        if (statusVal !== "ALL" && e.status !== statusVal) return false;
         return true;
       });
 
       const empTableFilteredEmps = baseFilteredEmps.filter(e => {
         if (empVendorVal !== "ALL" && e.vendor !== empVendorVal) return false;
-        if (empStatusVal !== "ALL" && e.status !== empStatusVal) return false;
         if (empDeptVal !== "ALL" && e.dept !== empDeptVal) return false;
         if (empDesigVal !== "ALL" && e.desig !== empDesigVal) return false;
         return true;
@@ -629,7 +717,7 @@
         const NHP = code === "NHP" ? 1 : 0;
         const L = code === "L" ? 1 : 0;
         const H = code === "H" ? 1 : 0;
-        const isPastBlank = !code && cell.isPastOrToday;
+        const isPastBlank = !code && cell.isPastOrToday && e.isActive;
         const totalPresent = P + N + HD + HN + HP + NHP;
 
         let weekOff = 0;
@@ -650,6 +738,54 @@
       const summaryRows = baseFilteredEmps.map(computeEmpRow);
       const empRows = empTableFilteredEmps.map(computeEmpRow);
 
+      // Build Fixed 8-Department Active MP Table (screenshot format)
+      const activeOnlyRows = summaryRows.filter(r => r.isActive);
+      const fixedDeptStats = new Map();
+      for (const dName of TARGET_DEPTS) {
+        fixedDeptStats.set(dName, { dept: dName, mp: 0, present: 0, absentWo: 0, leave: 0 });
+      }
+      for (const r of activeOnlyRows) {
+        if (!fixedDeptStats.has(r.dept)) continue;
+        const item = fixedDeptStats.get(r.dept);
+        item.mp++;
+        item.present += r.totalPresent;
+        item.absentWo += (r.absent + r.weekOff);
+        item.leave += r.L;
+      }
+
+      const fixedArr = Array.from(fixedDeptStats.values());
+      const sumMp = fixedArr.reduce((a, b) => a + b.mp, 0);
+      const sumPres = formatNumVal(fixedArr.reduce((a, b) => a + b.present, 0));
+      const sumAbsWo = formatNumVal(fixedArr.reduce((a, b) => a + b.absentWo, 0));
+      const sumLeave = formatNumVal(fixedArr.reduce((a, b) => a + b.leave, 0));
+
+      document.getElementById("activeDeptTitle").textContent = isDateSpecific
+        ? `Active Manpower Summary (${dateVal})`
+        : `Active Manpower Summary (${month.label})`;
+      document.getElementById("circularSub").textContent = isDateSpecific
+        ? `Active MP on ${dateVal}`
+        : `Active MP across ${month.label}`;
+
+      document.getElementById("activeDeptTableBody").innerHTML =
+        fixedArr.map((row, idx) => `
+          <tr class="${idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/70'} border-b border-slate-100 hover:bg-blue-50/40">
+            <td class="px-4 py-2.5 font-semibold text-slate-900">${escapeHtml(row.dept)}</td>
+            <td class="px-4 py-2.5 text-center font-semibold text-slate-700">${row.mp}</td>
+            <td class="px-4 py-2.5 text-center"><span class="badge bg-emerald-100 text-emerald-800">${formatNumVal(row.present)}</span></td>
+            <td class="px-4 py-2.5 text-center"><span class="badge bg-rose-100 text-rose-800">${formatNumVal(row.absentWo)}</span></td>
+            <td class="px-4 py-2.5 text-center"><span class="badge bg-sky-100 text-sky-800">${formatNumVal(row.leave)}</span></td>
+          </tr>
+        `).join("") + `
+          <tr class="bg-slate-100 font-bold text-slate-900 border-t-2 border-slate-300">
+            <td class="px-4 py-3">Total Active MP</td>
+            <td class="px-4 py-3 text-center">${sumMp}</td>
+            <td class="px-4 py-3 text-center text-emerald-700">${sumPres}</td>
+            <td class="px-4 py-3 text-center text-rose-700">${sumAbsWo}</td>
+            <td class="px-4 py-3 text-center text-sky-700">${sumLeave}</td>
+          </tr>
+        `;
+
+      // KPIs
       document.getElementById("kpiStaff").textContent = summaryRows.length;
       document.getElementById("kpiPresent").textContent = formatNumVal(summaryRows.reduce((a, b) => a + b.totalPresent, 0));
       document.getElementById("kpiAbsent").textContent = formatNumVal(summaryRows.reduce((a, b) => a + b.absent, 0));
@@ -713,8 +849,6 @@
             </tr>
           `;
         }
-        const dWo = formatNumVal(dObj.weekOff);
-        const dAbs = formatNumVal(dObj.absent);
         groupHtmlRows += `
           <tr class="bg-slate-100/90 font-semibold text-slate-900 border-b-2 border-slate-200">
             <td class="px-4 py-2.5 whitespace-nowrap">${escapeHtml(dObj.dept)} Total</td>
@@ -729,8 +863,8 @@
             <td class="px-2 py-2.5 text-center">${dObj.NHP}</td>
             <td class="px-2 py-2.5 text-center">${dObj.L}</td>
             <td class="px-2 py-2.5 text-center">${dObj.H}</td>
-            <td class="px-2 py-2.5 text-center">${dWo}</td>
-            <td class="px-3 py-2.5 text-center text-rose-700">${dAbs}</td>
+            <td class="px-2 py-2.5 text-center">${formatNumVal(dObj.weekOff)}</td>
+            <td class="px-3 py-2.5 text-center text-rose-700">${formatNumVal(dObj.absent)}</td>
           </tr>
         `;
       }
@@ -764,12 +898,10 @@
         </tr>
       `;
 
-      // Prepare export rows (with headings)
       latestExportRows = [headers];
 
-      const totalColsCount = headers.length;
       document.getElementById("empTableBody").innerHTML = empRows.length === 0
-        ? `<tr><td colspan="${totalColsCount}" class="text-center py-6 text-slate-400">No employees found.</td></tr>`
+        ? `<tr><td colspan="${headers.length}" class="text-center py-6 text-slate-400">No employees found.</td></tr>`
         : empRows.map((e, i) => {
           const ePres = formatNumVal(e.totalPresent);
           const eWo = formatNumVal(e.weekOff);
@@ -803,7 +935,7 @@
           `;
         }).join("");
 
-      renderCharts(month, baseFilteredEmps, flatGroupsForChart, isDateSpecific, dateVal);
+      renderCharts(month, baseFilteredEmps, flatGroupsForChart, isDateSpecific, dateVal, { present: sumPres, absentWo: sumAbsWo, leave: sumLeave });
     }
 
     function downloadEmployeeExcel() {
@@ -832,7 +964,30 @@
       }
     }
 
-    function renderCharts(month, filteredEmps, groups, isDateSpecific, dateVal) {
+    function renderCharts(month, filteredEmps, groups, isDateSpecific, dateVal, circularTotals) {
+      // 0. Circular (Doughnut) Chart for Active MP
+      if (activeCircularChartInstance) activeCircularChartInstance.destroy();
+      const ctxCirc = document.getElementById("activeCircularChart").getContext("2d");
+      activeCircularChartInstance = new Chart(ctxCirc, {
+        type: "doughnut",
+        data: {
+          labels: ["Present", "Absent/Weekoff", "Leave"],
+          datasets: [{
+            data: [circularTotals.present, circularTotals.absentWo, circularTotals.leave],
+            backgroundColor: ["#10b981", "#f43f5e", "#0ea5e9"],
+            borderWidth: 2,
+            borderColor: "#ffffff"
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: "62%",
+          plugins: { legend: { position: "bottom" } }
+        }
+      });
+
+      // 1. Department + Designation Bar Chart
       const labels = groups.map(g => `${g.dept} • ${g.desig}`);
       const presentData = groups.map(g => formatNumVal(g.totalPresent));
       const absentData = groups.map(g => formatNumVal(g.absent));
@@ -862,6 +1017,7 @@
         }
       });
 
+      // 2. Daily Trend Chart
       const dateLabels = month.dateCols.map(dc => dc.dateLabel);
       const dailyPresent = dateLabels.map(dLbl => {
         let p = 0;
@@ -875,7 +1031,7 @@
         let b = 0;
         for (const emp of filteredEmps) {
           const cell = emp.dailyMap[dLbl];
-          if (cell && !cell.code && cell.isPastOrToday) b++;
+          if (cell && !cell.code && cell.isPastOrToday && emp.isActive) b++;
         }
         return b;
       });
@@ -887,22 +1043,8 @@
         data: {
           labels: dateLabels,
           datasets: [
-            {
-              label: "Present",
-              data: dailyPresent,
-              borderColor: "#2563eb",
-              backgroundColor: "rgba(37, 99, 235, 0.12)",
-              fill: true,
-              tension: 0.35
-            },
-            {
-              label: "Past Blank Cells",
-              data: dailyBlanks,
-              borderColor: "#f43f5e",
-              backgroundColor: "rgba(244, 63, 94, 0.08)",
-              fill: true,
-              tension: 0.35
-            }
+            { label: "Present", data: dailyPresent, borderColor: "#2563eb", backgroundColor: "rgba(37, 99, 235, 0.12)", fill: true, tension: 0.35 },
+            { label: "Past Blank Cells", data: dailyBlanks, borderColor: "#f43f5e", backgroundColor: "rgba(244, 63, 94, 0.08)", fill: true, tension: 0.35 }
           ]
         },
         options: {
@@ -920,6 +1062,10 @@
 
     function escapeHtml(str) {
       return String(str).replace(/[&<>"']/g, m => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[m]));
+    }
+
+    function escapeJs(str) {
+      return String(str).replace(/\\/g, "\\\\").replace(/'/g, "\\'");
     }
 
     renderSidebar();
