@@ -7,6 +7,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
   <style>
     body { background: #f1f5f9; font-family: 'Inter', system-ui, -apple-system, sans-serif; }
@@ -79,7 +80,7 @@
       </div>
 
       <div class="flex items-center gap-2.5">
-        <button onclick="loadData(true)" class="bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-medium px-3.5 py-2 rounded-xl flex items-center gap-2 shadow-sm transition cursor-pointer">
+        <button onclick="loadActiveTab(true)" class="bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-medium px-3.5 py-2 rounded-xl flex items-center gap-2 shadow-sm transition cursor-pointer">
           <i class="fa-solid fa-rotate" id="refreshIcon"></i>
           <span>Refresh Data</span>
         </button>
@@ -197,7 +198,7 @@
           </div>
         </div>
 
-        <!-- Department & Designation Summary (Grouped by Department) -->
+        <!-- Department & Designation Summary -->
         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
           <div class="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -230,12 +231,12 @@
           </div>
         </div>
 
-        <!-- Employee-wise Attendance Table (With Sheet Columns & Heading Filters) -->
+        <!-- Employee-wise Attendance Table -->
         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
           <div class="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 class="text-base font-bold text-slate-800">Employee-wise Attendance</h2>
-              <p class="text-xs text-slate-500">Sheet details with attendance counts • Filter by any column heading</p>
+              <p class="text-xs text-slate-500">Sheet details with attendance counts • Filter by heading & export Excel</p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
               <select id="empVendorFilter" onchange="renderDashboard()" class="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium text-slate-700">
@@ -253,6 +254,10 @@
               <button onclick="resetEmpTableFilters()" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg text-xs font-medium cursor-pointer">
                 Reset
               </button>
+              <button onclick="downloadEmployeeExcel()" class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-sm cursor-pointer">
+                <i class="fa-solid fa-file-excel"></i>
+                <span>Download Excel</span>
+              </button>
             </div>
           </div>
           <div class="overflow-x-auto">
@@ -268,9 +273,16 @@
   </div>
 
   <script>
-    const SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRFoCW6qj1J85c8Z1sOSJqvexKtECuM1UMEANVIFQ1yVJRvGixR5VNh4VT66O23pi7p8y2sLc543337/pub?output=csv";
+    const BASE_PUB_CSV = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRFoCW6qj1J85c8Z1sOSJqvexKtECuM1UMEANVIFQ1yVJRvGixR5VNh4VT66O23pi7p8y2sLc543337/pub";
 
-    const MONTH_NAMES = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+    // Multi-tab configuration (26-25 cycle)
+    const SHEET_TABS = [
+      { key: "dec", label: "December (Current)", csvUrl: `${BASE_PUB_CSV}?output=csv`, isCurrent: true },
+      { key: "nov", label: "November", csvUrl: `${BASE_PUB_CSV}?gid=1273333979&single=true&output=csv`, isCurrent: false },
+      { key: "oct", label: "October", csvUrl: `${BASE_PUB_CSV}?gid=625360753&single=true&output=csv`, isCurrent: false },
+      { key: "sep", label: "September", csvUrl: `${BASE_PUB_CSV}?gid=1333099798&single=true&output=csv`, isCurrent: false }
+    ];
+
     const SHORT_MONTHS = {
       jan:0, january:0, feb:1, february:1, mar:2, march:2, apr:3, april:3,
       may:4, jun:5, june:5, jul:6, july:6, aug:7, august:7,
@@ -278,21 +290,15 @@
     };
     const PRESENT_CODES = new Set(["P", "N", "HD", "HN", "HP", "NHP"]);
 
-    let monthsData = [];
-    let selectedMonthKey = null;
+    let selectedTabKey = SHEET_TABS[0].key;
+    let parsedTabCache = {}; // key -> monthObj
+    let latestExportRows = [];
     let deptRoleChartInstance = null;
     let dailyTrendChartInstance = null;
 
-    // Today end-of-day timestamp (local)
     function getTodayEndTime() {
       const now = new Date();
       return new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999).getTime();
-    }
-
-    function isPastOrToday(dateObj) {
-      if (!dateObj) return true;
-      // If header date had no explicit year, infer year from cycle
-      return dateObj.getTime() <= getTodayEndTime();
     }
 
     function splitBlanksToWoAndAbsent(blankCount) {
@@ -314,18 +320,7 @@
       }
     }
 
-    function getCurrentCycleKey() {
-      const now = new Date();
-      let m = now.getMonth();
-      let y = now.getFullYear();
-      if (now.getDate() >= 26) {
-        m += 1;
-        if (m > 11) { m = 0; y += 1; }
-      }
-      return `${y}-${String(m).padStart(2, '0')}`;
-    }
-
-    function parseHeaderDate(str, cycleMonthIdx = null, cycleYear = null) {
+    function parseHeaderDate(str, fallbackYear = new Date().getFullYear()) {
       if (!str) return null;
       const clean = String(str).trim();
       let m;
@@ -344,13 +339,8 @@
       if (m && SHORT_MONTHS[m[2].toLowerCase()] !== undefined) {
         const day = +m[1];
         const mIdx = SHORT_MONTHS[m[2].toLowerCase()];
-        let y = m[3] ? +m[3] : (cycleYear || new Date().getFullYear());
+        let y = m[3] ? +m[3] : fallbackYear;
         if (y < 100) y += 2000;
-        if (!m[3] && cycleMonthIdx !== null && cycleYear !== null) {
-          // 26-31 of previous month belongs to previous year if cycle is Jan
-          if (day >= 26 && cycleMonthIdx === 0) y = cycleYear - 1;
-          else y = cycleYear;
-        }
         return new Date(y, mIdx, day);
       }
 
@@ -358,24 +348,12 @@
       if (m && SHORT_MONTHS[m[1].toLowerCase()] !== undefined) {
         const day = +m[2];
         const mIdx = SHORT_MONTHS[m[1].toLowerCase()];
-        let y = m[3] ? +m[3] : (cycleYear || new Date().getFullYear());
+        let y = m[3] ? +m[3] : fallbackYear;
         if (y < 100) y += 2000;
         return new Date(y, mIdx, day);
       }
 
       return null;
-    }
-
-    function getCycleInfo(dateObj) {
-      let m = dateObj.getMonth();
-      let y = dateObj.getFullYear();
-      if (dateObj.getDate() >= 26) {
-        m += 1;
-        if (m > 11) { m = 0; y += 1; }
-      }
-      const key = `${y}-${String(m).padStart(2, '0')}`;
-      const label = `${MONTH_NAMES[m]} ${y}`;
-      return { key, label, sortVal: y * 100 + m, cycleMonthIdx: m, cycleYear: y };
     }
 
     function showStatus(msg) {
@@ -384,38 +362,78 @@
       box.classList.remove("hidden");
     }
 
-    async function loadData(isManual = false) {
+    function renderSidebar() {
+      const nav = document.getElementById("monthNavList");
+      document.getElementById("monthCountBadge").textContent = SHEET_TABS.length;
+
+      nav.innerHTML = SHEET_TABS.map(tab => {
+        const active = tab.key === selectedTabKey;
+        return `
+          <button onclick="selectTab('${tab.key}')" class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition cursor-pointer ${
+            active
+              ? 'bg-blue-600 text-white shadow-md shadow-blue-600/20'
+              : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+          }">
+            <span class="flex items-center gap-2.5">
+              <i class="fa-regular fa-calendar text-xs ${active ? 'text-white' : 'text-slate-400'}"></i>
+              <span>${escapeHtml(tab.label)}</span>
+            </span>
+            ${tab.isCurrent ? `<span class="text-[10px] px-2 py-0.5 rounded-full ${active ? 'bg-white/20 text-white' : 'bg-emerald-500/20 text-emerald-300'}">Current</span>` : ''}
+          </button>
+        `;
+      }).join("");
+    }
+
+    async function selectTab(key) {
+      selectedTabKey = key;
+      document.getElementById("dateFilter").value = "ALL";
+      renderSidebar();
+      toggleSidebar(false);
+      await loadActiveTab(false);
+    }
+
+    async function loadActiveTab(forceRefresh = false) {
+      const tab = SHEET_TABS.find(t => t.key === selectedTabKey) || SHEET_TABS[0];
       const icon = document.getElementById("refreshIcon");
       const statusBox = document.getElementById("statusBox");
       statusBox.classList.add("hidden");
       icon.classList.add("spinning");
 
+      if (!parsedTabCache[tab.key]) {
+        document.getElementById("loadingBox").classList.remove("hidden");
+      }
+
       try {
-        const url = `${SHEET_CSV_URL}&t=${Date.now()}`;
+        const url = `${tab.csvUrl}&t=${Date.now()}`;
         const res = await fetch(url);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const csvText = await res.text();
         const parsed = Papa.parse(csvText, { skipEmptyLines: false });
         const rows = parsed.data;
-        if (!rows || rows.length < 2) throw new Error("Sheet empty hai ya format galat hai.");
+        if (!rows || rows.length < 2) throw new Error("Tab empty hai ya publish settings check karni hongi.");
 
-        processSheet(rows);
+        const monthObj = processTabRows(tab, rows);
+        parsedTabCache[tab.key] = monthObj;
 
+        populateFiltersForMonth(monthObj);
+        renderDashboard();
+
+        document.getElementById("dashboardContent").classList.remove("hidden");
         const now = new Date();
         document.getElementById("lastUpdated").textContent =
           `Updated: ${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
       } catch (err) {
-        showStatus("Data load karne mein dikkat aayi: " + err.message);
+        showStatus(`${tab.label} load karne mein dikkat aayi: ${err.message}`);
       } finally {
         icon.classList.remove("spinning");
         document.getElementById("loadingBox").classList.add("hidden");
       }
     }
 
-    function processSheet(rows) {
+    function processTabRows(tab, rows) {
       let headerRowIdx = 0;
       let bestDateCount = 0;
-      for (let r = 0; r < Math.min(rows.length, 10); r++) {
+      for (let r = 0; r < Math.min(rows.length, 12); r++) {
         let count = 0;
         for (let c = 0; c < rows[r].length; c++) {
           if (parseHeaderDate(rows[r][c])) count++;
@@ -442,142 +460,79 @@
       let statusCol = detailColIndices.find(d => /status|active/i.test(d.label))?.colIdx ?? -1;
       let vendorCol = detailColIndices.find(d => /vendor|agency|contractor/i.test(d.label))?.colIdx ?? -1;
 
-      const cycleMap = new Map();
+      const todayEnd = getTodayEndTime();
+      const dateCols = [];
       for (let c = 0; c < header.length; c++) {
         const d = parseHeaderDate(header[c]);
         if (!d) continue;
-        const info = getCycleInfo(d);
-        const adjustedDate = parseHeaderDate(header[c], info.cycleMonthIdx, info.cycleYear) || d;
-        if (!cycleMap.has(info.key)) {
-          cycleMap.set(info.key, { ...info, dateCols: [] });
-        }
-        cycleMap.get(info.key).dateCols.push({
+        dateCols.push({
           colIdx: c,
           dateLabel: String(header[c]).trim(),
-          dateObj: adjustedDate,
-          isPastOrToday: isPastOrToday(adjustedDate)
+          dateObj: d,
+          isPastOrToday: d.getTime() <= todayEnd
         });
       }
 
-      if (cycleMap.size === 0) {
-        showStatus("Header row mein koi date column nahi mili.");
-        return;
-      }
-
-      const currentCycleKey = getCurrentCycleKey();
-      const sortedMonths = Array.from(cycleMap.values()).sort((a, b) => b.sortVal - a.sortVal);
       const dataRows = rows.slice(headerRowIdx + 1);
+      const employees = [];
 
-      monthsData = sortedMonths.map(month => {
-        const employees = [];
-        for (const row of dataRows) {
-          const empName = String(row[nameCol] || "").trim();
-          if (!empName || /^total$/i.test(empName)) continue;
+      for (const row of dataRows) {
+        const empName = String(row[nameCol] || "").trim();
+        if (!empName || /^total$/i.test(empName)) continue;
 
-          const details = {};
-          for (const dc of detailColIndices) {
-            details[dc.colIdx] = String(row[dc.colIdx] || "").trim();
-          }
-
-          const dept = deptCol > -1 ? (String(row[deptCol] || "").trim() || "General") : "General";
-          const desig = desigCol > -1 ? (String(row[desigCol] || "").trim() || "Staff") : "Staff";
-          const status = statusCol > -1 ? (String(row[statusCol] || "").trim() || "—") : "—";
-          const vendor = vendorCol > -1 ? (String(row[vendorCol] || "").trim() || "—") : "—";
-
-          const dailyMap = {};
-          const stats = {
-            name: empName,
-            dept,
-            desig,
-            status,
-            vendor,
-            details,
-            detailColIndices,
-            P: 0, N: 0, HD: 0, HN: 0, HP: 0, NHP: 0,
-            L: 0, H: 0, blanks: 0,
-            totalPresent: 0, weekOff: 0, absent: 0,
-            dailyMap
-          };
-
-          for (const dc of month.dateCols) {
-            const code = String(row[dc.colIdx] || "").trim().toUpperCase();
-            dailyMap[dc.dateLabel] = { code, isPastOrToday: dc.isPastOrToday };
-
-            if (!code) {
-              // Count blank cells only up to today (17 Dec)
-              if (dc.isPastOrToday) stats.blanks++;
-            } else if (code === "P") stats.P++;
-            else if (code === "N") stats.N++;
-            else if (code === "HD") stats.HD++;
-            else if (code === "HN") stats.HN++;
-            else if (code === "HP") stats.HP++;
-            else if (code === "NHP") stats.NHP++;
-            else if (code === "L") stats.L++;
-            else if (code === "H") stats.H++;
-          }
-
-          stats.totalPresent = stats.P + stats.N + stats.HD + stats.HN + stats.HP + stats.NHP;
-          const { weekOff, absent } = splitBlanksToWoAndAbsent(stats.blanks);
-          stats.weekOff = weekOff;
-          stats.absent = absent;
-
-          employees.push(stats);
+        const details = {};
+        for (const dc of detailColIndices) {
+          details[dc.colIdx] = String(row[dc.colIdx] || "").trim();
         }
 
-        return {
-          ...month,
-          detailColIndices,
-          isCurrent: month.key === currentCycleKey,
-          employees
-        };
-      });
+        const dept = deptCol > -1 ? (String(row[deptCol] || "").trim() || "General") : "General";
+        const desig = desigCol > -1 ? (String(row[desigCol] || "").trim() || "Staff") : "Staff";
+        const status = statusCol > -1 ? (String(row[statusCol] || "").trim() || "—") : "—";
+        const vendor = vendorCol > -1 ? (String(row[vendorCol] || "").trim() || "—") : "—";
 
-      if (!selectedMonthKey || !monthsData.some(m => m.key === selectedMonthKey)) {
-        const curr = monthsData.find(m => m.isCurrent);
-        selectedMonthKey = curr ? curr.key : monthsData[0].key;
+        const dailyMap = {};
+        const stats = {
+          name: empName, dept, desig, status, vendor, details, detailColIndices,
+          P: 0, N: 0, HD: 0, HN: 0, HP: 0, NHP: 0,
+          L: 0, H: 0, blanks: 0,
+          totalPresent: 0, weekOff: 0, absent: 0,
+          dailyMap
+        };
+
+        for (const dc of dateCols) {
+          const code = String(row[dc.colIdx] || "").trim().toUpperCase();
+          dailyMap[dc.dateLabel] = { code, isPastOrToday: dc.isPastOrToday };
+
+          if (!code) {
+            if (dc.isPastOrToday) stats.blanks++;
+          } else if (code === "P") stats.P++;
+          else if (code === "N") stats.N++;
+          else if (code === "HD") stats.HD++;
+          else if (code === "HN") stats.HN++;
+          else if (code === "HP") stats.HP++;
+          else if (code === "NHP") stats.NHP++;
+          else if (code === "L") stats.L++;
+          else if (code === "H") stats.H++;
+        }
+
+        stats.totalPresent = stats.P + stats.N + stats.HD + stats.HN + stats.HP + stats.NHP;
+        const { weekOff, absent } = splitBlanksToWoAndAbsent(stats.blanks);
+        stats.weekOff = weekOff;
+        stats.absent = absent;
+        employees.push(stats);
       }
 
-      renderSidebar();
-      populateFiltersForMonth();
-      renderDashboard();
-      document.getElementById("dashboardContent").classList.remove("hidden");
+      return {
+        key: tab.key,
+        label: tab.label,
+        isCurrent: tab.isCurrent,
+        detailColIndices,
+        dateCols,
+        employees
+      };
     }
 
-    function renderSidebar() {
-      const nav = document.getElementById("monthNavList");
-      document.getElementById("monthCountBadge").textContent = monthsData.length;
-
-      nav.innerHTML = monthsData.map(m => {
-        const active = m.key === selectedMonthKey;
-        return `
-          <button onclick="selectMonth('${m.key}')" class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition cursor-pointer ${
-            active
-              ? 'bg-blue-600 text-white shadow-md shadow-blue-600/20'
-              : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
-          }">
-            <span class="flex items-center gap-2.5">
-              <i class="fa-regular fa-calendar text-xs ${active ? 'text-white' : 'text-slate-400'}"></i>
-              <span>${m.label}</span>
-            </span>
-            ${m.isCurrent ? `<span class="text-[10px] px-2 py-0.5 rounded-full ${active ? 'bg-white/20 text-white' : 'bg-emerald-500/20 text-emerald-300'}">Current</span>` : ''}
-          </button>
-        `;
-      }).join("");
-    }
-
-    function selectMonth(key) {
-      selectedMonthKey = key;
-      document.getElementById("dateFilter").value = "ALL";
-      renderSidebar();
-      populateFiltersForMonth();
-      renderDashboard();
-      toggleSidebar(false);
-    }
-
-    function populateFiltersForMonth() {
-      const month = monthsData.find(m => m.key === selectedMonthKey);
-      if (!month) return;
-
+    function populateFiltersForMonth(month) {
       const depts = Array.from(new Set(month.employees.map(e => e.dept))).filter(Boolean).sort();
       const desigs = Array.from(new Set(month.employees.map(e => e.desig))).filter(Boolean).sort();
       const statuses = Array.from(new Set(month.employees.map(e => e.status))).filter(v => v && v !== "—").sort();
@@ -616,7 +571,7 @@
     }
 
     function renderDashboard() {
-      const month = monthsData.find(m => m.key === selectedMonthKey);
+      const month = parsedTabCache[selectedTabKey];
       if (!month) return;
 
       const query = document.getElementById("searchInput").value.trim().toLowerCase();
@@ -641,7 +596,7 @@
       }
       document.getElementById("activeMonthSub").textContent = isDateSpecific
         ? `Date-wise snapshot for ${dateVal}`
-        : `26–25 cycle • Blanks counted up to today (${new Date().toLocaleDateString()})`;
+        : `26–25 cycle • ${month.dateCols.length} days tracked (blanks counted up to today)`;
 
       const baseFilteredEmps = month.employees.filter(e => {
         if (query) {
@@ -689,33 +644,25 @@
             absent = Number((1 - woRatio).toFixed(2));
           }
         }
-
         return { ...e, P, N, HD, HN, HP, NHP, L, H, totalPresent, weekOff, absent };
       }
 
       const summaryRows = baseFilteredEmps.map(computeEmpRow);
       const empRows = empTableFilteredEmps.map(computeEmpRow);
 
-      const totPresent = formatNumVal(summaryRows.reduce((a, b) => a + b.totalPresent, 0));
-      const totAbsent = formatNumVal(summaryRows.reduce((a, b) => a + b.absent, 0));
-      const totWO = formatNumVal(summaryRows.reduce((a, b) => a + b.weekOff, 0));
-      const totLeave = formatNumVal(summaryRows.reduce((a, b) => a + b.L, 0));
-      const totHoliday = formatNumVal(summaryRows.reduce((a, b) => a + b.H, 0));
-
       document.getElementById("kpiStaff").textContent = summaryRows.length;
-      document.getElementById("kpiPresent").textContent = totPresent;
-      document.getElementById("kpiAbsent").textContent = totAbsent;
-      document.getElementById("kpiWO").textContent = totWO;
-      document.getElementById("kpiLeave").textContent = totLeave;
-      document.getElementById("kpiHoliday").textContent = totHoliday;
+      document.getElementById("kpiPresent").textContent = formatNumVal(summaryRows.reduce((a, b) => a + b.totalPresent, 0));
+      document.getElementById("kpiAbsent").textContent = formatNumVal(summaryRows.reduce((a, b) => a + b.absent, 0));
+      document.getElementById("kpiWO").textContent = formatNumVal(summaryRows.reduce((a, b) => a + b.weekOff, 0));
+      document.getElementById("kpiLeave").textContent = formatNumVal(summaryRows.reduce((a, b) => a + b.L, 0));
+      document.getElementById("kpiHoliday").textContent = formatNumVal(summaryRows.reduce((a, b) => a + b.H, 0));
 
-      // Group by Department first so every designation under a department appears together
+      // Group by Department with subtotals
       const deptMap = new Map();
       for (const r of summaryRows) {
         if (!deptMap.has(r.dept)) {
           deptMap.set(r.dept, {
-            dept: r.dept,
-            staff: 0, totalPresent: 0, P: 0, N: 0, HD: 0, HN: 0, HP: 0, NHP: 0, L: 0, H: 0, weekOff: 0, absent: 0,
+            dept: r.dept, staff: 0, totalPresent: 0, P: 0, N: 0, HD: 0, HN: 0, HP: 0, NHP: 0, L: 0, H: 0, weekOff: 0, absent: 0,
             desigs: new Map()
           });
         }
@@ -727,8 +674,7 @@
 
         if (!dObj.desigs.has(r.desig)) {
           dObj.desigs.set(r.desig, {
-            dept: r.dept, desig: r.desig,
-            staff: 0, totalPresent: 0, P: 0, N: 0, HD: 0, HN: 0, HP: 0, NHP: 0, L: 0, H: 0, weekOff: 0, absent: 0
+            dept: r.dept, desig: r.desig, staff: 0, totalPresent: 0, P: 0, N: 0, HD: 0, HN: 0, HP: 0, NHP: 0, L: 0, H: 0, weekOff: 0, absent: 0
           });
         }
         const g = dObj.desigs.get(r.desig);
@@ -767,7 +713,6 @@
             </tr>
           `;
         }
-        // Department subtotal row
         const dWo = formatNumVal(dObj.weekOff);
         const dAbs = formatNumVal(dObj.absent);
         groupHtmlRows += `
@@ -793,10 +738,14 @@
       document.getElementById("groupTableBody").innerHTML = groupHtmlRows ||
         `<tr><td colspan="14" class="text-center py-6 text-slate-400">No matching records.</td></tr>`;
 
-      // Render Employee Table with Sheet Detail Columns + Summary Metrics
       const detailCols = month.detailColIndices && month.detailColIndices.length > 0
         ? month.detailColIndices
         : [{ colIdx: 0, label: "Employee" }];
+
+      const headers = [
+        ...detailCols.map(dc => dc.label),
+        "Total Present", "P", "N", "HD", "HN", "HP", "NHP", "L", "H", "WO", "Absent"
+      ];
 
       document.getElementById("empTableHead").innerHTML = `
         <tr>
@@ -815,21 +764,31 @@
         </tr>
       `;
 
-      const totalColsCount = detailCols.length + 11;
+      // Prepare export rows (with headings)
+      latestExportRows = [headers];
+
+      const totalColsCount = headers.length;
       document.getElementById("empTableBody").innerHTML = empRows.length === 0
         ? `<tr><td colspan="${totalColsCount}" class="text-center py-6 text-slate-400">No employees found.</td></tr>`
         : empRows.map((e, i) => {
+          const ePres = formatNumVal(e.totalPresent);
           const eWo = formatNumVal(e.weekOff);
           const eAbs = formatNumVal(e.absent);
-          const detailCells = detailCols.map((dc, idx) => {
-            const val = e.details[dc.colIdx] || "—";
-            return `<td class="px-3.5 py-2.5 whitespace-nowrap ${idx === 0 ? 'font-semibold text-slate-800' : 'text-slate-600'}">${escapeHtml(val)}</td>`;
-          }).join("");
+
+          const detailValues = detailCols.map(dc => e.details[dc.colIdx] || "—");
+          latestExportRows.push([
+            ...detailValues,
+            ePres, e.P, e.N, e.HD, e.HN, e.HP, e.NHP, e.L, e.H, eWo, eAbs
+          ]);
+
+          const detailCells = detailValues.map((val, idx) =>
+            `<td class="px-3.5 py-2.5 whitespace-nowrap ${idx === 0 ? 'font-semibold text-slate-800' : 'text-slate-600'}">${escapeHtml(val)}</td>`
+          ).join("");
 
           return `
             <tr class="${i % 2 === 0 ? 'bg-white' : 'bg-slate-50/70'} hover:bg-blue-50/50 border-b border-slate-100">
               ${detailCells}
-              <td class="px-3 py-2.5 text-center"><span class="badge bg-emerald-600 text-white">${formatNumVal(e.totalPresent)}</span></td>
+              <td class="px-3 py-2.5 text-center"><span class="badge bg-emerald-600 text-white">${ePres}</span></td>
               <td class="px-2 py-2.5 text-center text-emerald-700 font-medium">${e.P}</td>
               <td class="px-2 py-2.5 text-center text-indigo-700 font-medium">${e.N}</td>
               <td class="px-2 py-2.5 text-center text-amber-700 font-medium">${e.HD}</td>
@@ -845,6 +804,32 @@
         }).join("");
 
       renderCharts(month, baseFilteredEmps, flatGroupsForChart, isDateSpecific, dateVal);
+    }
+
+    function downloadEmployeeExcel() {
+      if (!latestExportRows || latestExportRows.length <= 1) {
+        alert("Export karne ke liye koi employee data available nahi hai.");
+        return;
+      }
+      const month = parsedTabCache[selectedTabKey];
+      const safeMonth = (month?.label || "Attendance").replace(/[^a-zA-Z0-9_-]+/g, "_");
+      const dateVal = document.getElementById("dateFilter").value;
+      const suffix = dateVal !== "ALL" ? `_${dateVal.replace(/[^a-zA-Z0-9_-]+/g, "_")}` : "";
+      const filename = `Employee_Attendance_${safeMonth}${suffix}.xlsx`;
+
+      if (typeof XLSX !== "undefined") {
+        const wb = XLSX.utils.book_new();
+        const ws = XLSX.utils.aoa_to_sheet(latestExportRows);
+        XLSX.utils.book_append_sheet(wb, ws, "Employee Attendance");
+        XLSX.writeFile(wb, filename);
+      } else {
+        const csv = Papa.unparse(latestExportRows);
+        const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(blob);
+        link.download = filename.replace(/\.xlsx$/, ".csv");
+        link.click();
+      }
     }
 
     function renderCharts(month, filteredEmps, groups, isDateSpecific, dateVal) {
@@ -937,7 +922,8 @@
       return String(str).replace(/[&<>"']/g, m => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[m]));
     }
 
-    loadData();
+    renderSidebar();
+    loadActiveTab(false);
   </script>
 </body>
 </html>
