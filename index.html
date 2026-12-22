@@ -183,12 +183,17 @@
           </div>
 
           <div class="xl:col-span-4 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col justify-between gap-4">
-            <div class="flex items-center justify-between">
+            <div class="flex items-start justify-between gap-2">
               <div>
                 <h2 class="text-base font-bold text-slate-900">Active Circular Breakdown (100%)</h2>
                 <p id="circularSub" class="text-xs text-slate-500">Present vs Absent/WO vs Leave vs Holiday</p>
               </div>
-              <span class="text-xs font-medium bg-blue-50 text-blue-700 px-2.5 py-1 rounded-lg">100% Split</span>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <select id="chartDeptFilter" onchange="renderDashboard()" class="px-2.5 py-1 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                  <option value="ALL">All Departments</option>
+                </select>
+                <span class="text-xs font-medium bg-blue-50 text-blue-700 px-2.5 py-1 rounded-lg">100% Split</span>
+              </div>
             </div>
             <div class="h-60 flex items-center justify-center">
               <canvas id="activeCircularChart"></canvas>
@@ -466,6 +471,7 @@
     async function selectTab(key) {
       selectedTabKey = key;
       document.getElementById("dateFilter").value = "ALL";
+      document.getElementById("chartDeptFilter").value = "ALL";
       activeDrillSelection = null;
       closeDrillDown();
       renderSidebar();
@@ -689,6 +695,13 @@
       setSelectOptions("empDesigFilter", desigs, "Designation: All");
       setSelectOptions("empVendorFilter", vendors, "Vendor: All");
 
+      const chartDeptSel = document.getElementById("chartDeptFilter");
+      const prevChartDept = chartDeptSel.value;
+      const chartDeptList = [...TARGET_DEPTS, ...(depts.includes(OTHER_DEPT_KEY) ? [OTHER_DEPT_KEY] : [])];
+      chartDeptSel.innerHTML = `<option value="ALL">All Departments</option>` +
+        chartDeptList.map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join("");
+      if (chartDeptList.includes(prevChartDept)) chartDeptSel.value = prevChartDept;
+
       const dateSel = document.getElementById("dateFilter");
       const prevDate = dateSel.value;
       dateSel.innerHTML = `<option value="ALL">All Past Dates (≤ Today)</option>` +
@@ -722,6 +735,7 @@
       const desigVal = document.getElementById("desigFilter").value;
       const statusVal = document.getElementById("statusFilter").value;
       const dateVal = document.getElementById("dateFilter").value;
+      const chartDeptVal = document.getElementById("chartDeptFilter").value;
       const isDateSpecific = dateVal !== "ALL";
 
       const empVendorVal = document.getElementById("empVendorFilter").value;
@@ -825,12 +839,16 @@
       const sumLeave = formatNumVal(fixedArr.reduce((a, b) => a + b.leave, 0));
       const sumHoliday = formatNumVal(fixedArr.reduce((a, b) => a + b.holiday, 0));
 
+      const chartRow = chartDeptVal === "ALL"
+        ? { dept: "All Departments", present: sumPres, absentWo: sumAbsWo, leave: sumLeave, holiday: sumHoliday }
+        : (fixedArr.find(d => d.dept === chartDeptVal) || { dept: chartDeptVal, present: 0, absentWo: 0, leave: 0, holiday: 0 });
+
       document.getElementById("activeDeptTitle").textContent = isDateSpecific
         ? `Active Manpower Summary (${dateVal})`
         : `Active Manpower Summary (${month.label})`;
       document.getElementById("circularSub").textContent = isDateSpecific
-        ? `Active MP on ${dateVal}`
-        : `Active MP across ${month.label}`;
+        ? `${chartRow.dept} • ${dateVal}`
+        : `${chartRow.dept} • ${month.label}`;
 
       document.getElementById("activeDeptTableBody").innerHTML =
         fixedArr.map((row, idx) => `
@@ -946,7 +964,7 @@
           `;
         }).join("");
 
-      renderCharts(month, baseFilteredEmps, { present: sumPres, absentWo: sumAbsWo, leave: sumLeave, holiday: sumHoliday });
+      renderCharts(month, baseFilteredEmps, chartRow);
     }
 
     function openDrillDown(dept, bucket, scrollToPanel = true) {
