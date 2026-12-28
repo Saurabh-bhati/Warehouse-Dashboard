@@ -315,11 +315,11 @@
     const BASE_PUB_CSV = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRFoCW6qj1J85c8Z1sOSJqvexKtECuM1UMEANVIFQ1yVJRvGixR5VNh4VT66O23pi7p8y2sLc543337/pub";
 
     const SHEET_TABS = [
-      { key: "jan_2027", label: "January 2027 (26 Dec–25 Jan)", csvUrl: `${BASE_PUB_CSV}?gid=199706220&single=true&output=csv`, isCurrent: true, cycleStartYear: 2026, cycleEndYear: 2027 },
-      { key: "dec", label: "December (26 Nov–25 Dec)", csvUrl: `${BASE_PUB_CSV}?output=csv`, isCurrent: false, cycleStartYear: 2026, cycleEndYear: 2026 },
-      { key: "nov", label: "November", csvUrl: `${BASE_PUB_CSV}?gid=1273333979&single=true&output=csv`, isCurrent: false, cycleStartYear: 2026, cycleEndYear: 2026 },
-      { key: "oct", label: "October", csvUrl: `${BASE_PUB_CSV}?gid=625360753&single=true&output=csv`, isCurrent: false, cycleStartYear: 2026, cycleEndYear: 2026 },
-      { key: "sep", label: "September", csvUrl: `${BASE_PUB_CSV}?gid=1333099798&single=true&output=csv`, isCurrent: false, cycleStartYear: 2026, cycleEndYear: 2026 }
+      { key: "jan_2027", label: "January 2027", csvUrl: `${BASE_PUB_CSV}?gid=199706220&single=true&output=csv`, isCurrent: true, cycleStartYear: 2026, cycleEndYear: 2027 },
+      { key: "dec", label: "December 2026", csvUrl: `${BASE_PUB_CSV}?output=csv`, isCurrent: false, cycleStartYear: 2025, cycleEndYear: 2025 },
+      { key: "nov", label: "November 2026", csvUrl: `${BASE_PUB_CSV}?gid=1273333979&single=true&output=csv`, isCurrent: false, cycleStartYear: 2025, cycleEndYear: 2025 },
+      { key: "oct", label: "October 2026", csvUrl: `${BASE_PUB_CSV}?gid=625360753&single=true&output=csv`, isCurrent: false, cycleStartYear: 2025, cycleEndYear: 2025 },
+      { key: "sep", label: "September 2026", csvUrl: `${BASE_PUB_CSV}?gid=1333099798&single=true&output=csv`, isCurrent: false, cycleStartYear: 2025, cycleEndYear: 2025 }
     ];
 
     const TARGET_DEPTS = [
@@ -558,19 +558,30 @@
       let vendorCol = detailColIndices.find(d => /vendor|agency|contractor/i.test(d.label))?.colIdx ?? -1;
 
       const todayEnd = getTodayEndTime();
-      const dateCols = [];
+      const rawDateCols = [];
       for (let c = 0; c < header.length; c++) {
         const d = parseFlexibleDate(header[c], tab.cycleStartYear || 2026, tab);
         if (!d) continue;
+        rawDateCols.push({ colIdx: c, dateLabel: String(header[c]).trim(), dateObj: d });
+      }
+
+      const allFuture = rawDateCols.length > 0 && rawDateCols.every(dc => {
+        const s = new Date(dc.dateObj.getFullYear(), dc.dateObj.getMonth(), dc.dateObj.getDate(), 23, 59, 59, 999).getTime();
+        return s > todayEnd;
+      });
+      const yearShift = allFuture ? -1 : 0;
+
+      const dateCols = rawDateCols.map(dc => {
+        const d = yearShift ? new Date(dc.dateObj.getFullYear() + yearShift, dc.dateObj.getMonth(), dc.dateObj.getDate(), 12, 0, 0, 0) : dc.dateObj;
         const dayStart = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0).getTime();
-        dateCols.push({
-          colIdx: c,
-          dateLabel: String(header[c]).trim(),
+        return {
+          colIdx: dc.colIdx,
+          dateLabel: dc.dateLabel,
           dateObj: d,
           dayStart,
           isPastOrToday: dayStart <= todayEnd
-        });
-      }
+        };
+      });
 
       const dataRows = rows.slice(headerRowIdx + 1);
       const employees = [];
