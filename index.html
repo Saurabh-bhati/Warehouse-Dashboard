@@ -315,10 +315,11 @@
     const BASE_PUB_CSV = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRFoCW6qj1J85c8Z1sOSJqvexKtECuM1UMEANVIFQ1yVJRvGixR5VNh4VT66O23pi7p8y2sLc543337/pub";
 
     const SHEET_TABS = [
-      { key: "dec", label: "December (Current)", csvUrl: `${BASE_PUB_CSV}?output=csv`, isCurrent: true },
-      { key: "nov", label: "November", csvUrl: `${BASE_PUB_CSV}?gid=1273333979&single=true&output=csv`, isCurrent: false },
-      { key: "oct", label: "October", csvUrl: `${BASE_PUB_CSV}?gid=625360753&single=true&output=csv`, isCurrent: false },
-      { key: "sep", label: "September", csvUrl: `${BASE_PUB_CSV}?gid=1333099798&single=true&output=csv`, isCurrent: false }
+      { key: "jan_2027", label: "January 2027 (26 Dec–25 Jan)", csvUrl: `${BASE_PUB_CSV}?gid=199706220&single=true&output=csv`, isCurrent: true, cycleStartYear: 2026, cycleEndYear: 2027 },
+      { key: "dec", label: "December (26 Nov–25 Dec)", csvUrl: `${BASE_PUB_CSV}?output=csv`, isCurrent: false, cycleStartYear: 2026, cycleEndYear: 2026 },
+      { key: "nov", label: "November", csvUrl: `${BASE_PUB_CSV}?gid=1273333979&single=true&output=csv`, isCurrent: false, cycleStartYear: 2026, cycleEndYear: 2026 },
+      { key: "oct", label: "October", csvUrl: `${BASE_PUB_CSV}?gid=625360753&single=true&output=csv`, isCurrent: false, cycleStartYear: 2026, cycleEndYear: 2026 },
+      { key: "sep", label: "September", csvUrl: `${BASE_PUB_CSV}?gid=1333099798&single=true&output=csv`, isCurrent: false, cycleStartYear: 2026, cycleEndYear: 2026 }
     ];
 
     const TARGET_DEPTS = [
@@ -404,7 +405,14 @@
       }
     }
 
-    function parseFlexibleDate(str, fallbackYear = new Date().getFullYear()) {
+    function inferYearForMonth(monthIndex, tab) {
+      if (tab && tab.cycleStartYear && tab.cycleEndYear && tab.cycleStartYear !== tab.cycleEndYear) {
+        return monthIndex >= 10 ? tab.cycleStartYear : tab.cycleEndYear;
+      }
+      return (tab && tab.cycleStartYear) || new Date().getFullYear();
+    }
+
+    function parseFlexibleDate(str, fallbackYear = 2026, tab = null) {
       if (!str) return null;
       const clean = String(str).trim();
       let m;
@@ -423,7 +431,7 @@
       if (m && SHORT_MONTHS[m[2].toLowerCase()] !== undefined) {
         const day = +m[1];
         const mIdx = SHORT_MONTHS[m[2].toLowerCase()];
-        let y = m[3] ? +m[3] : fallbackYear;
+        let y = m[3] ? +m[3] : (tab ? inferYearForMonth(mIdx, tab) : fallbackYear);
         if (y < 100) y += 2000;
         return new Date(y, mIdx, day, 12, 0, 0, 0);
       }
@@ -432,7 +440,7 @@
       if (m && SHORT_MONTHS[m[1].toLowerCase()] !== undefined) {
         const day = +m[2];
         const mIdx = SHORT_MONTHS[m[1].toLowerCase()];
-        let y = m[3] ? +m[3] : fallbackYear;
+        let y = m[3] ? +m[3] : (tab ? inferYearForMonth(mIdx, tab) : fallbackYear);
         if (y < 100) y += 2000;
         return new Date(y, mIdx, day, 12, 0, 0, 0);
       }
@@ -458,11 +466,11 @@
               ? 'bg-blue-600 text-white shadow-md shadow-blue-600/20'
               : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
           }">
-            <span class="flex items-center gap-2.5">
+            <span class="flex items-center gap-2.5 text-left">
               <i class="fa-regular fa-calendar text-xs ${active ? 'text-white' : 'text-slate-400'}"></i>
               <span>${escapeHtml(tab.label)}</span>
             </span>
-            ${tab.isCurrent ? `<span class="text-[10px] px-2 py-0.5 rounded-full ${active ? 'bg-white/20 text-white' : 'bg-emerald-500/20 text-emerald-300'}">Current</span>` : ''}
+            ${tab.isCurrent ? `<span class="text-[10px] px-2 py-0.5 rounded-full shrink-0 ${active ? 'bg-white/20 text-white' : 'bg-emerald-500/20 text-emerald-300'}">Current</span>` : ''}
           </button>
         `;
       }).join("");
@@ -524,7 +532,7 @@
       for (let r = 0; r < Math.min(rows.length, 12); r++) {
         let count = 0;
         for (let c = 0; c < rows[r].length; c++) {
-          if (parseFlexibleDate(rows[r][c])) count++;
+          if (parseFlexibleDate(rows[r][c], tab.cycleStartYear || 2026, tab)) count++;
         }
         if (count > bestDateCount) {
           bestDateCount = count;
@@ -533,11 +541,11 @@
       }
 
       const header = rows[headerRowIdx];
-      const firstDateCol = header.findIndex((_, idx) => parseFlexibleDate(header[idx]));
+      const firstDateCol = header.findIndex((_, idx) => parseFlexibleDate(header[idx], tab.cycleStartYear || 2026, tab));
       const detailColIndices = [];
       for (let c = 0; c < (firstDateCol > -1 ? firstDateCol : header.length); c++) {
         const hText = String(header[c] || "").trim();
-        if (hText && !parseFlexibleDate(hText)) {
+        if (hText && !parseFlexibleDate(hText, tab.cycleStartYear || 2026, tab)) {
           detailColIndices.push({ colIdx: c, label: hText });
         }
       }
@@ -552,7 +560,7 @@
       const todayEnd = getTodayEndTime();
       const dateCols = [];
       for (let c = 0; c < header.length; c++) {
-        const d = parseFlexibleDate(header[c]);
+        const d = parseFlexibleDate(header[c], tab.cycleStartYear || 2026, tab);
         if (!d) continue;
         const dayStart = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0).getTime();
         dateCols.push({
@@ -583,7 +591,7 @@
         const isActive = !rawStatus.toUpperCase().includes("INACTIVE");
         const vendor = vendorCol > -1 ? (String(row[vendorCol] || "").trim() || "—") : "—";
 
-        const dojObj = dojCol > -1 ? parseFlexibleDate(row[dojCol]) : null;
+        const dojObj = dojCol > -1 ? parseFlexibleDate(row[dojCol], tab.cycleStartYear || 2026, tab) : null;
         const dojStart = dojObj
           ? new Date(dojObj.getFullYear(), dojObj.getMonth(), dojObj.getDate(), 0, 0, 0, 0).getTime()
           : null;
@@ -745,7 +753,7 @@
       document.getElementById("activeMonthTitle").textContent = month.label;
       const badge = document.getElementById("activeMonthBadge");
       if (month.isCurrent) {
-        badge.textContent = "Current Month";
+        badge.textContent = "Current Cycle";
         badge.classList.remove("hidden");
       } else {
         badge.classList.add("hidden");
@@ -797,7 +805,7 @@
         const totalPresent = P + N + HD + HN + HP + NHP;
 
         const weekOff = 0;
-        const absent = !code ? 1 : 0;
+        const absent = (!code || code === "A") ? 1 : 0;
 
         return { ...e, dayCode: code || "BLANK", P, N, HD, HN, HP, NHP, L, H, totalPresent, weekOff, absent, isEligibleForDate: true };
       }
