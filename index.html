@@ -316,10 +316,10 @@
 
     const SHEET_TABS = [
       { key: "jan_2027", label: "January 2027", csvUrl: `${BASE_PUB_CSV}?gid=199706220&single=true&output=csv`, isCurrent: true, cycleStartYear: 2026, cycleEndYear: 2027 },
-      { key: "dec", label: "December 2026", csvUrl: `${BASE_PUB_CSV}?output=csv`, isCurrent: false, cycleStartYear: 2025, cycleEndYear: 2025 },
-      { key: "nov", label: "November 2026", csvUrl: `${BASE_PUB_CSV}?gid=1273333979&single=true&output=csv`, isCurrent: false, cycleStartYear: 2025, cycleEndYear: 2025 },
-      { key: "oct", label: "October 2026", csvUrl: `${BASE_PUB_CSV}?gid=625360753&single=true&output=csv`, isCurrent: false, cycleStartYear: 2025, cycleEndYear: 2025 },
-      { key: "sep", label: "September 2026", csvUrl: `${BASE_PUB_CSV}?gid=1333099798&single=true&output=csv`, isCurrent: false, cycleStartYear: 2025, cycleEndYear: 2025 }
+      { key: "dec", label: "December 2026", csvUrl: `${BASE_PUB_CSV}?output=csv`, isCurrent: false, cycleStartYear: 2026, cycleEndYear: 2026 },
+      { key: "nov", label: "November 2026", csvUrl: `${BASE_PUB_CSV}?gid=1273333979&single=true&output=csv`, isCurrent: false, cycleStartYear: 2026, cycleEndYear: 2026 },
+      { key: "oct", label: "October 2026", csvUrl: `${BASE_PUB_CSV}?gid=625360753&single=true&output=csv`, isCurrent: false, cycleStartYear: 2026, cycleEndYear: 2026 },
+      { key: "sep", label: "September 2026", csvUrl: `${BASE_PUB_CSV}?gid=1333099798&single=true&output=csv`, isCurrent: false, cycleStartYear: 2026, cycleEndYear: 2026 }
     ];
 
     const TARGET_DEPTS = [
@@ -409,7 +409,7 @@
       if (tab && tab.cycleStartYear && tab.cycleEndYear && tab.cycleStartYear !== tab.cycleEndYear) {
         return monthIndex >= 10 ? tab.cycleStartYear : tab.cycleEndYear;
       }
-      return (tab && tab.cycleStartYear) || new Date().getFullYear();
+      return (tab && tab.cycleStartYear) || 2026;
     }
 
     function parseFlexibleDate(str, fallbackYear = 2026, tab = null) {
@@ -484,10 +484,10 @@
       closeDrillDown();
       renderSidebar();
       toggleSidebar(false);
-      await loadActiveTab(false);
+      await loadActiveTab(false, true);
     }
 
-    async function loadActiveTab(forceRefresh = false) {
+    async function loadActiveTab(forceRefresh = false, resetDate = false) {
       const tab = SHEET_TABS.find(t => t.key === selectedTabKey) || SHEET_TABS[0];
       const icon = document.getElementById("refreshIcon");
       const statusBox = document.getElementById("statusBox");
@@ -510,7 +510,7 @@
         const monthObj = processTabRows(tab, rows);
         parsedTabCache[tab.key] = monthObj;
 
-        populateFiltersForMonth(monthObj);
+        populateFiltersForMonth(monthObj, resetDate);
         renderDatePills(monthObj);
         renderDashboard();
 
@@ -558,30 +558,19 @@
       let vendorCol = detailColIndices.find(d => /vendor|agency|contractor/i.test(d.label))?.colIdx ?? -1;
 
       const todayEnd = getTodayEndTime();
-      const rawDateCols = [];
+      const dateCols = [];
       for (let c = 0; c < header.length; c++) {
         const d = parseFlexibleDate(header[c], tab.cycleStartYear || 2026, tab);
         if (!d) continue;
-        rawDateCols.push({ colIdx: c, dateLabel: String(header[c]).trim(), dateObj: d });
-      }
-
-      const allFuture = rawDateCols.length > 0 && rawDateCols.every(dc => {
-        const s = new Date(dc.dateObj.getFullYear(), dc.dateObj.getMonth(), dc.dateObj.getDate(), 23, 59, 59, 999).getTime();
-        return s > todayEnd;
-      });
-      const yearShift = allFuture ? -1 : 0;
-
-      const dateCols = rawDateCols.map(dc => {
-        const d = yearShift ? new Date(dc.dateObj.getFullYear() + yearShift, dc.dateObj.getMonth(), dc.dateObj.getDate(), 12, 0, 0, 0) : dc.dateObj;
         const dayStart = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0).getTime();
-        return {
-          colIdx: dc.colIdx,
-          dateLabel: dc.dateLabel,
+        dateCols.push({
+          colIdx: c,
+          dateLabel: String(header[c]).trim(),
           dateObj: d,
           dayStart,
           isPastOrToday: dayStart <= todayEnd
-        };
-      });
+        });
+      }
 
       const dataRows = rows.slice(headerRowIdx + 1);
       const employees = [];
@@ -703,7 +692,7 @@
       renderDashboard();
     }
 
-    function populateFiltersForMonth(month) {
+    function populateFiltersForMonth(month, resetDate = false) {
       const depts = Array.from(new Set(month.employees.map(e => e.dept))).filter(Boolean).sort();
       const desigs = Array.from(new Set(month.employees.map(e => e.desig))).filter(Boolean).sort();
       const vendors = Array.from(new Set(month.employees.map(e => e.vendor))).filter(v => v && v !== "—").sort();
@@ -719,13 +708,13 @@
       const chartDeptList = [...TARGET_DEPTS, ...(depts.includes(OTHER_DEPT_KEY) ? [OTHER_DEPT_KEY] : [])];
       chartDeptSel.innerHTML = `<option value="ALL">All Departments</option>` +
         chartDeptList.map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join("");
-      if (chartDeptList.includes(prevChartDept)) chartDeptSel.value = prevChartDept;
+      if (!resetDate && chartDeptList.includes(prevChartDept)) chartDeptSel.value = prevChartDept;
 
       const dateSel = document.getElementById("dateFilter");
-      const prevDate = dateSel.value;
+      const prevDate = resetDate ? "ALL" : dateSel.value;
       dateSel.innerHTML = `<option value="ALL">All Past Dates (≤ Today)</option>` +
         month.dateCols.map(dc => `<option value="${escapeHtml(dc.dateLabel)}">${escapeHtml(dc.dateLabel)}${dc.isPastOrToday ? '' : ' (Future)'}</option>`).join("");
-      if (month.dateCols.some(dc => dc.dateLabel === prevDate)) dateSel.value = prevDate;
+      dateSel.value = month.dateCols.some(dc => dc.dateLabel === prevDate) ? prevDate : "ALL";
     }
 
     function setSelectOptions(id, items, defaultLabel) {
@@ -1262,7 +1251,7 @@
     }
 
     renderSidebar();
-    loadActiveTab(false);
+    loadActiveTab(false, true);
   </script>
 </body>
 </html>
